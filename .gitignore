@@ -12,6 +12,7 @@
 env/
 .venv/
 venv/
+Interfaces/*
 
 # ============================================
 # Clés & secrets (GCP, certificats...)
