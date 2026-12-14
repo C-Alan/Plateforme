@@ -2,15 +2,17 @@ import React, { useState, useEffect } from 'react';
 import { 
   Trophy, Flame, Users, DollarSign, Award, Star, TrendingUp, 
   Filter, Sparkles, Film, Radio, ShieldCheck, ChevronRight, X, 
-  Crown, Medal, ArrowRight, UserCheck, ExternalLink, Heart
+  Crown, Medal, ArrowRight, UserCheck, ExternalLink, Heart, Headphones
 } from 'lucide-react';
 import { apiGetArtistsRanking } from '../../api';
+import VerifiedBadge from './VerifiedBadge';
+import FanLeaderboardSection from './FanLeaderboardSection';
 
 /**
- * Composant de Classement Officiel des Artistes CDAR
+ * Composant de Classement Officiel des Créateurs de Contenu CDAR
  * Utilisable dans :
  * - Espace Fan (context="fan") : découverte, abonnement, profil
- * - Espace Artiste (context="artist") : benchmark entre pairs, statut personnel mis en avant
+ * - Espace Créateur de Contenu (context="artist") : benchmark entre pairs, statut personnel mis en avant
  * - Espace Admin (context="admin") : supervision, modération et suivi financier
  */
 export default function ArtistLeaderboard({ 
@@ -20,6 +22,7 @@ export default function ArtistLeaderboard({
   onViewArtistProfile = null,
   onSubscribeArtist = null 
 }) {
+  const [boardMode, setBoardMode] = useState('artists'); // 'artists' | 'fans'
   const [rankings, setRankings] = useState([]);
   const [loading, setLoading] = useState(true);
   const [sortBy, setSortBy] = useState('popularity'); // popularity | subscribers | revenue | posts
@@ -51,7 +54,7 @@ export default function ArtistLeaderboard({
   const top3 = rankings.slice(0, 3);
   const others = rankings.slice(3);
 
-  // Position de l'artiste connecté (si en mode artiste)
+  // Position du créateur de contenu connecté (si en mode créateur de contenu)
   const myRankInfo = context === 'artist' && currentUserId 
     ? rankings.find(a => a.artist_id === currentUserId) 
     : null;
@@ -87,6 +90,43 @@ export default function ArtistLeaderboard({
 
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
+      {/* Sélecteur d'espace : Classement des Créateurs de Contenu vs Classement des Fans */}
+      <div className="glass-panel rounded-2xl p-1.5 border border-slate-200 dark:border-white/10 shadow-lg flex items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => setBoardMode('artists')}
+          className={`flex-1 py-2.5 px-4 rounded-xl text-xs sm:text-sm font-black flex items-center justify-center gap-2 transition-all ${
+            boardMode === 'artists'
+              ? 'bg-gradient-to-r from-yellow-500 to-amber-500 text-black shadow-md'
+              : 'text-slate-600 dark:text-gray-300 hover:bg-slate-100 dark:hover:bg-white/5'
+          }`}
+        >
+          <Trophy className="w-4 h-4" />
+          <span>Classement des Créateurs de Contenu</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setBoardMode('fans')}
+          className={`flex-1 py-2.5 px-4 rounded-xl text-xs sm:text-sm font-black flex items-center justify-center gap-2 transition-all ${
+            boardMode === 'fans'
+              ? 'bg-gradient-to-r from-[#FF5500] to-[#FF8C00] text-white shadow-glow-orange'
+              : 'text-slate-600 dark:text-gray-300 hover:bg-slate-100 dark:hover:bg-white/5'
+          }`}
+        >
+          <Headphones className="w-4 h-4" />
+          <span>{context === 'fan' ? 'Mon Classement Fan & Top Fans' : 'Classement des Fans'}</span>
+        </button>
+      </div>
+
+      {boardMode === 'fans' ? (
+        <FanLeaderboardSection
+          context={context}
+          currentUserId={currentUserId}
+          onViewArtistProfile={onViewArtistProfile}
+        />
+      ) : (
+        <>
       {/* 1. Bandeau spécifique au contexte */}
       {context === 'artist' && myRankInfo && (
         <div className="relative overflow-hidden rounded-3xl p-5 bg-gradient-to-r from-[#2A170A] via-[#1C1318] to-[#12121E] border-2 border-[#FF7A00]/40 shadow-2xl">
@@ -132,7 +172,7 @@ export default function ArtistLeaderboard({
               <div>
                 <div className="flex items-center gap-2 flex-wrap">
                   <h2 className="text-lg sm:text-2xl font-black text-white tracking-tight">
-                    Classement Officiel des Artistes CDAR
+                    Classement Officiel des Créateurs de Contenu CDAR
                   </h2>
                   <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-yellow-500/20 text-yellow-300 border border-yellow-500/40">
                     TOP CRÉATEURS D'AFRIQUE
@@ -255,8 +295,9 @@ export default function ArtistLeaderboard({
                 <span className="absolute -bottom-2 -right-2 text-xl">🥈</span>
               </div>
               <div>
-                <h4 className="text-base font-black text-slate-900 dark:text-white hover:text-amber-500 transition-colors cursor-pointer" onClick={() => onViewArtistProfile && onViewArtistProfile(top3[1])}>
-                  {top3[1].stage_name}
+                <h4 className="text-base font-black text-slate-900 dark:text-white hover:text-amber-500 transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5" onClick={() => onViewArtistProfile && onViewArtistProfile(top3[1])}>
+                  <span>{top3[1].stage_name}</span>
+                  <VerifiedBadge artist={top3[1]} size="sm" />
                 </h4>
                 <p className="text-xs text-gray-500">{top3[1].category} ({top3[1].country})</p>
                 <span className="inline-block mt-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-gray-300">
@@ -327,8 +368,9 @@ export default function ArtistLeaderboard({
                 <span className="absolute -bottom-2 -right-2 text-2xl">🥇</span>
               </div>
               <div>
-                <h4 className="text-lg font-black text-white hover:text-yellow-400 transition-colors cursor-pointer" onClick={() => onViewArtistProfile && onViewArtistProfile(top3[0])}>
-                  {top3[0].stage_name}
+                <h4 className="text-lg font-black text-white hover:text-yellow-400 transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5" onClick={() => onViewArtistProfile && onViewArtistProfile(top3[0])}>
+                  <span>{top3[0].stage_name}</span>
+                  <VerifiedBadge artist={top3[0]} size="md" />
                 </h4>
                 <p className="text-xs text-amber-200/80">{top3[0].category} ({top3[0].country})</p>
                 <span className="inline-block mt-1 text-[11px] font-black px-3 py-0.5 rounded-full bg-amber-500/20 text-yellow-300 border border-amber-500/40">
@@ -395,8 +437,9 @@ export default function ArtistLeaderboard({
                 <span className="absolute -bottom-2 -right-2 text-xl">🥉</span>
               </div>
               <div>
-                <h4 className="text-base font-black text-slate-900 dark:text-white hover:text-amber-500 transition-colors cursor-pointer" onClick={() => onViewArtistProfile && onViewArtistProfile(top3[2])}>
-                  {top3[2].stage_name}
+                <h4 className="text-base font-black text-slate-900 dark:text-white hover:text-amber-500 transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5" onClick={() => onViewArtistProfile && onViewArtistProfile(top3[2])}>
+                  <span>{top3[2].stage_name}</span>
+                  <VerifiedBadge artist={top3[2]} size="sm" />
                 </h4>
                 <p className="text-xs text-gray-500">{top3[2].category} ({top3[2].country})</p>
                 <span className="inline-block mt-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-gray-300">
@@ -445,7 +488,7 @@ export default function ArtistLeaderboard({
           </div>
         ) : rankings.length === 0 ? (
           <div className="text-center py-12 text-gray-400 text-xs">
-            Aucun artiste ne correspond aux filtres sélectionnés.
+            Aucun créateur de contenu ne correspond aux filtres sélectionnés.
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -453,7 +496,7 @@ export default function ArtistLeaderboard({
               <thead>
                 <tr className="border-b border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#10101A] text-[11px] font-extrabold uppercase tracking-wider text-gray-500 dark:text-gray-400">
                   <th className="py-4 px-4 text-center">Rang</th>
-                  <th className="py-4 px-4">Artiste & Notoriété</th>
+                  <th className="py-4 px-4">Créateur de Contenu & Notoriété</th>
                   <th className="py-4 px-4 text-center">Score Popularité</th>
                   <th className="py-4 px-4 text-center">Abonnés VIP</th>
                   <th className="py-4 px-4 text-center">Contenus</th>
@@ -484,7 +527,7 @@ export default function ArtistLeaderboard({
                         </div>
                       </td>
 
-                      {/* Artiste & Badge */}
+                      {/* Créateur de Contenu & Badge */}
                       <td className="py-4 px-4">
                         <div className="flex items-center gap-3">
                           <img
@@ -495,10 +538,11 @@ export default function ArtistLeaderboard({
                             }`}
                           />
                           <div>
-                            <div className="flex items-center gap-2">
+                            <div className="flex items-center gap-1.5">
                               <span className="font-black text-slate-900 dark:text-white">
                                 {artist.stage_name}
                               </span>
+                              <VerifiedBadge artist={artist} size="xs" />
                               <span className="text-[10px] text-gray-400 font-bold">({artist.country})</span>
                               {isMe && (
                                 <span className="px-1.5 py-0.5 rounded-full bg-orange-500 text-white text-[9px] font-black">
@@ -585,7 +629,7 @@ export default function ArtistLeaderboard({
         )}
       </div>
 
-      {/* 5. MODALE DÉTAIL D'UN ARTISTE DU CLASSEMENT */}
+      {/* 5. MODALE DÉTAIL D'UN CRÉATEUR DE CONTENU DU CLASSEMENT */}
       {selectedArtist && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
           <div className="relative bg-white dark:bg-[#161624] border border-slate-200 dark:border-white/15 rounded-3xl w-full max-w-lg overflow-hidden shadow-2xl p-6 space-y-5">
@@ -597,8 +641,9 @@ export default function ArtistLeaderboard({
                   className="w-12 h-12 rounded-2xl object-cover border border-slate-200 dark:border-white/10"
                 />
                 <div>
-                  <h4 className="text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
+                  <h4 className="text-base font-black text-slate-900 dark:text-white flex items-center gap-1.5">
                     <span>{selectedArtist.stage_name}</span>
+                    <VerifiedBadge artist={selectedArtist} size="sm" />
                     <span className="text-xs text-gray-400 font-normal">({selectedArtist.country})</span>
                   </h4>
                   <p className="text-xs text-amber-400 font-bold">{selectedArtist.badge}</p>
@@ -676,6 +721,8 @@ export default function ArtistLeaderboard({
             </div>
           </div>
         </div>
+      )}
+        </>
       )}
     </div>
   );

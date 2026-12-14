@@ -167,7 +167,7 @@ export default function AdminContentModerationTab() {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Rechercher titre, artiste, motif..."
+                placeholder="Rechercher titre, créateur de contenu, motif..."
                 className="pl-9 pr-8 py-2 rounded-xl text-xs bg-slate-100 dark:bg-[#0E0E16] border border-slate-200 dark:border-white/10 text-slate-900 dark:text-white focus:outline-none focus:border-rose-500 w-56 sm:w-64 transition-all"
               />
               {searchQuery && (
@@ -297,7 +297,7 @@ export default function AdminContentModerationTab() {
                 key={post.id}
                 className="bg-white dark:bg-[#161624] border border-slate-200 dark:border-white/10 rounded-3xl p-5 shadow-xl hover:border-purple-500/40 transition-all flex flex-col justify-between space-y-4"
               >
-                {/* Haut de carte : Artiste & Statut */}
+                {/* Haut de carte : Créateur de Contenu & Statut */}
                 <div className="space-y-3">
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex items-center gap-3">
@@ -500,7 +500,7 @@ export default function AdminContentModerationTab() {
             {/* Informations du Créateur & Publication */}
             <div className="grid grid-cols-2 gap-3 text-xs bg-slate-50 dark:bg-[#0E0E16] p-4 rounded-2xl border border-slate-200 dark:border-white/5">
               <div>
-                <span className="text-gray-400">Artiste Créateur :</span>
+                <span className="text-gray-400">Créateur de Contenu :</span>
                 <p className="font-bold text-slate-900 dark:text-white mt-0.5">{selectedPost.artist_name} ({selectedPost.artist_country})</p>
                 <p className="text-[10px] text-gray-500">{selectedPost.artist_category}</p>
               </div>
@@ -551,7 +551,7 @@ export default function AdminContentModerationTab() {
                   rows={2}
                   value={modalNote}
                   onChange={(e) => setModalNote(e.target.value)}
-                  placeholder="Ex : Avertissement transmis à l'artiste, diffusion maintenue avec floutage 18+..."
+                  placeholder="Ex : Avertissement transmis au créateur de contenu, diffusion maintenue avec floutage 18+..."
                   className="w-full bg-slate-100 dark:bg-[#0E0E16] border border-slate-200 dark:border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-purple-500"
                 />
               </div>

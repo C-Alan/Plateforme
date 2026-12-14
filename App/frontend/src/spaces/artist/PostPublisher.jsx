@@ -1,7 +1,7 @@
 import React, { useState, useRef } from 'react';
 import { 
   Upload, CheckCircle2, Video, Music, Image as ImageIcon, Mic, 
-  Sparkles, Lock, Globe, Ticket, Play, Volume2, ShieldCheck, Eye, 
+  Sparkles, Lock, Globe, Ticket, Play, Volume2, Eye, 
   Calculator, ArrowRight, FileCheck, X, AlertCircle
 } from 'lucide-react';
 import { apiCreatePost } from '../../api';
@@ -13,7 +13,7 @@ export default function PostPublisher({ onPostCreated }) {
   const [visibility, setVisibility] = useState('subscribers');
   const [priceCfa, setPriceCfa] = useState('5000');
   
-  // Médias réels sélectionnés par l'artiste
+  // Médias réels sélectionnés par le créateur de contenu
   const [selectedFile, setSelectedFile] = useState(null);
   const [mediaDataUrl, setMediaDataUrl] = useState('');
   const [fileName, setFileName] = useState('');
@@ -174,13 +174,9 @@ export default function PostPublisher({ onPostCreated }) {
             <span>Publier un Nouveau Contenu Exclusif</span>
           </h3>
           <p className="text-xs text-slate-500 dark:text-gray-400 mt-0.5">
-            Protection DRM intégrée, transcodage automatique et monétisation 80% directe Mobile Money
+            Transcodage automatique et monétisation 80% directe Mobile Money
           </p>
         </div>
-        <span className="self-start text-[11px] font-bold px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25 flex items-center gap-1.5 shadow-sm">
-          <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
-          <span>Watermark Anti-Piratage</span>
-        </span>
       </div>
 
       {postSuccess && (
@@ -389,14 +385,11 @@ export default function PostPublisher({ onPostCreated }) {
                 />
               )}
 
-              {/* Watermark et overlay */}
+              {/* Overlay aperçu */}
               <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/20 to-black/30 pointer-events-none flex flex-col justify-between p-3.5">
                 <div className="flex items-center justify-between">
                   <span className="text-[10px] uppercase font-black px-2 py-0.5 rounded-full bg-black/60 text-white backdrop-blur-md border border-white/20">
                     Aperçu Fan
-                  </span>
-                  <span className="text-[9px] font-mono text-amber-300 bg-black/60 backdrop-blur-md px-2 py-0.5 rounded border border-white/10">
-                    WATERMARK CDAR PROTÉGÉ
                   </span>
                 </div>
 

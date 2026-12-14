@@ -9,22 +9,22 @@ import { apiGetArtistAnalytics } from '../../api';
 export default function DashboardOverview({ wallet, currentUser, onOpenPayout, onGoToRanking, onGoToAnalytics }) {
   const [analytics, setAnalytics] = useState({
     engagement: {
-      rate: 87.4,
-      status: 'Très Élevé',
-      active_vip_fans: 3,
-      retention_rate: 92.4,
-      average_reactions_per_post: 185,
-      vip_messages_response_rate: 96.0
+      rate: 0,
+      status: 'Démarrage',
+      active_vip_fans: 0,
+      retention_rate: 0,
+      average_reactions_per_post: 0,
+      vip_messages_response_rate: 0
     },
     evolution: {
-      growth_rate: 28.5,
+      growth_rate: 0,
       period: 'ce mois-ci',
-      popularity_score: 3450,
-      popularity_gain: 420,
-      platform_rank: 1,
-      total_ranked_artists: 4,
-      content_regularity: 94.0,
-      badge: '👑 Top Star'
+      popularity_score: 0,
+      popularity_gain: 0,
+      platform_rank: '-',
+      total_ranked_artists: 0,
+      content_regularity: 0,
+      badge: '🌱 Nouveau Créateur'
     }
   });
   const [loadingStats, setLoadingStats] = useState(false);
@@ -38,7 +38,7 @@ export default function DashboardOverview({ wallet, currentUser, onOpenPayout, o
         }
       })
       .catch((err) => {
-        console.warn("Analytics backend non disponibles, utilisation des données d'amorce:", err);
+        console.warn("Analytics backend indisponibles:", err);
       });
     return () => { isMounted = false; };
   }, []);
@@ -149,7 +149,7 @@ export default function DashboardOverview({ wallet, currentUser, onOpenPayout, o
                 <span className="text-xs sm:text-sm font-extrabold text-purple-300">interactions</span>
               </div>
               <p className="text-[11px] text-gray-300 mt-0.5">
-                Fidélité et réactions moyennes des fans
+                {analytics.engagement_metrics?.total_likes || 0} likes • {analytics.engagement_metrics?.total_comments || 0} commentaires
               </p>
             </div>
 
@@ -314,7 +314,7 @@ export default function DashboardOverview({ wallet, currentUser, onOpenPayout, o
               </div>
               <div>
                 <div className="flex items-center gap-2">
-                  <h4 className="text-sm font-black text-slate-900 dark:text-white">Classement Officiel des Artistes</h4>
+                  <h4 className="text-sm font-black text-slate-900 dark:text-white">Classement Officiel des Créateurs de Contenu</h4>
                   <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-yellow-500/20 text-yellow-500 dark:text-yellow-400 border border-yellow-500/30">
                     PODIUM #{analytics.evolution.platform_rank}
                   </span>

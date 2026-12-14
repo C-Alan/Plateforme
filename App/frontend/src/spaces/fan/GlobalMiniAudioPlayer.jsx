@@ -4,6 +4,7 @@ import {
   Disc, Sparkles, Heart, Maximize2 
 } from 'lucide-react';
 import { useAudioPlayer } from './AudioPlayerContext';
+import VerifiedBadge from '../shared/VerifiedBadge';
 
 export default function GlobalMiniAudioPlayer({ onOpenFullPlayer }) {
   const { 
@@ -85,8 +86,9 @@ export default function GlobalMiniAudioPlayer({ onOpenFullPlayer }) {
                   </span>
                 )}
               </div>
-              <p className="text-[11px] text-gray-400 truncate">
-                {currentTrack.artist_name || "Artiste CDAR"}
+              <p className="text-[11px] text-gray-400 truncate flex items-center gap-1">
+                <span className="truncate">{currentTrack.artist_name || "Créateur de Contenu CDAR"}</span>
+                <VerifiedBadge verified={currentTrack.artist_verified} size="xs" />
               </p>
               <div className="flex items-center gap-1 text-[9px] text-gray-400 font-mono">
                 <span>{formatTime(currentTime)}</span>

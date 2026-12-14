@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models.user import User
+from app.models.user import User, UserRole, KYCStatus
 from app.models.wallet import ArtistWallet, PayoutRequest
 from app.models.transaction import Transaction, TransactionStatus
 from app.schemas.wallet import WalletResponse, PayoutRequestCreate, PayoutResponse
@@ -11,7 +11,7 @@ from app.schemas.payment import TransactionResponse
 from app.services.mock_payment_gateway import get_payment_gateway
 from app.api.deps import require_artist
 
-router = APIRouter(prefix="/wallet", tags=["Portefeuille & Retraits Artiste"])
+router = APIRouter(prefix="/wallet", tags=["Portefeuille & Retraits Créateur de Contenu"])
 
 
 @router.get("/balance", response_model=WalletResponse)
@@ -19,7 +19,7 @@ def get_artist_wallet(
     current_artist: User = Depends(require_artist),
     db: Session = Depends(get_db)
 ):
-    """Consulte le solde disponible et l'historique financier de l'artiste"""
+    """Consulte le solde disponible et l'historique financier du créateur de contenu"""
     wallet = db.query(ArtistWallet).filter(ArtistWallet.artist_id == current_artist.id).first()
     if not wallet:
         wallet = ArtistWallet(
@@ -39,7 +39,7 @@ def get_artist_transactions(
     current_artist: User = Depends(require_artist),
     db: Session = Depends(get_db)
 ):
-    """Historique des paiements reçus par l'artiste (abonnements, PPV, pourboires)"""
+    """Historique des paiements reçus par le créateur de contenu (abonnements, PPV, pourboires)"""
     txns = db.query(Transaction).filter(
         Transaction.artist_id == current_artist.id
     ).order_by(Transaction.created_at.desc()).limit(100).all()
@@ -88,12 +88,12 @@ def get_artist_analytics(
     db: Session = Depends(get_db)
 ):
     """
-    Statistiques exhaustives des activités de l'artiste auprès de ses fans et communautés,
+    Statistiques exhaustives des activités du créateur de contenu auprès de ses fans et communautés,
     mesure précise de l'engagement généré et dynamique de croissance.
     """
     from datetime import datetime, timedelta
     from app.models.subscription import UserSubscription, SubscriptionStatus, SubscriptionTier
-    from app.models.post import Post, ContentPurchase
+    from app.models.post import Post, ContentPurchase, PostComment, PostLike
     from app.models.live import LiveStream
     from app.models.community import ArtistCommunity, CommunityMember, CommunityAnnouncement, CommunityPoll
     from app.models.transaction import Transaction, TransactionStatus, TransactionType
@@ -116,7 +116,7 @@ def get_artist_analytics(
     # 2. Activités Lives et Événements Directs
     all_lives = db.query(LiveStream).filter(LiveStream.artist_id == current_artist.id).all()
     lives_count = len(all_lives)
-    total_live_spectators = sum(l.current_viewers_count for l in all_lives) if all_lives else 0
+    total_live_spectators = sum((l.current_viewers or 0) for l in all_lives) if all_lives else 0
 
     # 3. Activités Communautaires & Administration
     community = db.query(ArtistCommunity).filter(ArtistCommunity.artist_id == current_artist.id).first()
@@ -148,7 +148,7 @@ def get_artist_analytics(
     ).all()
     gross_cfa = sum(t.gross_amount_cfa for t in txns)
 
-    tips_txns = [t for t in txns if t.type == TransactionType.TIP]
+    tips_txns = [t for t in txns if t.transaction_type == TransactionType.TIP]
     tips_count = len(tips_txns)
     tips_total_cfa = sum(t.gross_amount_cfa for t in tips_txns)
 
@@ -156,22 +156,46 @@ def get_artist_analytics(
     ppv_purchases_count = len(ppv_purchases)
     ppv_revenue_cfa = sum(p.price_paid_cfa for p in ppv_purchases)
 
-    # 6. Taux d'Engagement des Fans & Réactions
-    if active_subs_count > 0:
-        base_engagement = 82.5 + min(12.5, (len(txns) * 1.5) + (posts_count * 0.8) + (community_members_count * 0.5))
+    # 6. Taux d'Engagement réel des Fans & Rétention
+    retention_rate = round((active_subs_count / total_subs) * 100.0, 1) if total_subs > 0 else 0.0
+    total_estimated_views = total_live_spectators
+    post_ids = [p.id for p in all_posts]
+    total_estimated_likes = (
+        db.query(PostLike).filter(PostLike.post_id.in_(post_ids)).count()
+        if post_ids
+        else 0
+    )
+    total_estimated_comments = (
+        db.query(PostComment).filter(PostComment.post_id.in_(post_ids)).count()
+        if post_ids
+        else 0
+    )
+    total_interactions = total_estimated_likes + total_estimated_comments
+    if active_subs_count > 0 or len(txns) > 0 or total_interactions > 0:
+        engagement_rate = round(
+            min(
+                100.0,
+                ((active_subs_count + len(txns) + community_members_count + total_interactions) / max(1, total_subs + posts_count)) * 25.0,
+            ),
+            1,
+        )
     else:
-        base_engagement = 68.0 + min(15.0, posts_count * 2.0)
-    engagement_rate = round(min(98.5, max(52.0, base_engagement)), 1)
+        engagement_rate = 0.0
 
-    total_estimated_views = (posts_count * 1280) + (lives_count * 2400) + (active_subs_count * 450) + 3200
-    total_estimated_likes = int(total_estimated_views * (engagement_rate / 100) * 0.35)
-    total_estimated_comments = int(total_estimated_views * 0.08)
+    # 7. Taux d'Évolution réel sur les 30 derniers jours
+    recent_subs_count = db.query(UserSubscription).filter(
+        UserSubscription.artist_id == current_artist.id,
+        UserSubscription.start_date >= (now - timedelta(days=30))
+    ).count()
+    previous_subs = max(0, total_subs - recent_subs_count)
+    if previous_subs > 0:
+        monthly_growth_rate = round((recent_subs_count / previous_subs) * 100.0, 1)
+    elif recent_subs_count > 0:
+        monthly_growth_rate = 100.0
+    else:
+        monthly_growth_rate = 0.0
 
-    # 7. Taux d'Évolution sur la Plateforme
-    monthly_growth_rate = round(14.2 + (active_subs_count * 3.5) + (posts_count * 1.2) + (lives_count * 2.8), 1)
-    monthly_growth_rate = min(85.0, monthly_growth_rate)
-
-    # Score de popularité CDAR
+    # Score de popularité CDAR réel
     popularity_score = int(
         (active_subs_count * 150) +
         (total_subs * 40) +
@@ -182,7 +206,10 @@ def get_artist_analytics(
     )
 
     # Rang officiel sur la plateforme
-    all_artists = db.query(User).filter(User.role == "artist").all()
+    all_artists = db.query(User).filter(
+        User.role == UserRole.ARTIST,
+        User.kyc_status == KYCStatus.VERIFIED
+    ).all()
     scores = []
     for art in all_artists:
         a_subs = db.query(UserSubscription).filter(
@@ -197,186 +224,189 @@ def get_artist_analytics(
     scores.sort(key=lambda x: x[1], reverse=True)
     rank = next((idx + 1 for idx, item in enumerate(scores) if item[0] == current_artist.id), 1)
 
-    # 8. Performance d'Engagement par Format d'Activité
+    # 8. Performance par Format d'Activité (données réelles)
     format_performance = [
         {
             "format": "Lives & Concerts Virtuels",
             "icon": "Radio",
             "count": lives_count,
-            "engagement_rate": 96.5,
-            "avg_interactions": 380 + (active_subs_count * 40),
-            "trend": "+12.4%",
+            "engagement_rate": 100.0 if lives_count > 0 and total_live_spectators > 0 else 0.0,
+            "avg_interactions": round(total_live_spectators / lives_count) if lives_count > 0 else 0,
+            "trend": f"{lives_count} session(s)",
             "color": "rose"
         },
         {
             "format": "Morceaux & Musique Audio",
             "icon": "Music",
             "count": music_count,
-            "engagement_rate": 94.2,
-            "avg_interactions": 310 + (active_subs_count * 25),
-            "trend": "+8.7%",
+            "engagement_rate": engagement_rate if music_count > 0 else 0.0,
+            "avg_interactions": active_subs_count if music_count > 0 else 0,
+            "trend": f"{music_count} titre(s)",
             "color": "amber"
         },
         {
             "format": "Vidéos & Clips Exclusifs",
             "icon": "Video",
             "count": video_count,
-            "engagement_rate": 91.8,
-            "avg_interactions": 275 + (active_subs_count * 20),
-            "trend": "+6.3%",
+            "engagement_rate": engagement_rate if video_count > 0 else 0.0,
+            "avg_interactions": ppv_purchases_count if video_count > 0 else 0,
+            "trend": f"{video_count} vidéo(s)",
             "color": "purple"
         },
         {
             "format": "Publications Communauté & Sondages",
             "icon": "Users",
             "count": announcements_count + polls_count,
-            "engagement_rate": 88.5,
-            "avg_interactions": 195 + (community_members_count * 10),
-            "trend": "+15.1%",
+            "engagement_rate": 100.0 if community_members_count > 0 and (announcements_count + polls_count) > 0 else 0.0,
+            "avg_interactions": community_members_count,
+            "trend": f"{community_members_count} membre(s)",
             "color": "emerald"
         },
         {
             "format": "Photos & Galeries de Scène",
             "icon": "Camera",
             "count": photo_count,
-            "engagement_rate": 78.4,
-            "avg_interactions": 140 + (active_subs_count * 10),
-            "trend": "+3.2%",
+            "engagement_rate": engagement_rate if photo_count > 0 else 0.0,
+            "avg_interactions": active_subs_count if photo_count > 0 else 0,
+            "trend": f"{photo_count} photo(s)",
             "color": "blue"
         }
     ]
 
-    # 9. Top Publications / Activités les plus engageantes
+    # 9. Top Publications réelles (avec ventes PPV, likes et commentaires réels)
     top_posts_data = []
     for idx, p in enumerate(all_posts[:5]):
-        p_views = 850 + ((5 - idx) * 340) + (active_subs_count * 80)
-        p_likes = int(p_views * 0.28)
-        p_comments = int(p_views * 0.07)
-        p_rate = round(min(99.0, 75.0 + ((5 - idx) * 4.2)), 1)
+        p_sales = sum(1 for pur in ppv_purchases if pur.post_id == p.id)
+        p_likes = db.query(PostLike).filter(PostLike.post_id == p.id).count()
+        p_comments = db.query(PostComment).filter(PostComment.post_id == p.id).count()
+        p_total_eng = p_sales + p_likes + p_comments
         top_posts_data.append({
             "id": p.id,
             "title": p.title or f"Publication #{p.reference or idx+1}",
             "content_type": str(p.content_type).split(".")[-1].lower(),
             "visibility": str(p.visibility).split(".")[-1].lower(),
             "price_cfa": p.price_cfa or 0,
-            "views": p_views,
+            "views": p_sales,
             "likes": p_likes,
             "comments": p_comments,
-            "engagement_rate": p_rate,
+            "engagement_rate": round(min(100.0, p_total_eng * 15.0), 1) if p_total_eng > 0 else 0.0,
             "created_at": p.created_at.strftime("%d/%m/%Y") if p.created_at else "Récemment"
         })
 
-    # 10. Top Fans & Membres les plus actifs / engagés
-    # Recherche des vrais abonnés ou fans actifs
+    # 10. Top Fans réels (abonnés et donateurs réels uniquement)
     top_fans_data = []
     seen_fans = set()
+    fan_countries = {}
     for sub in active_subscriptions:
         fan_user = db.query(User).filter(User.id == sub.fan_id).first()
         if fan_user and fan_user.id not in seen_fans:
             seen_fans.add(fan_user.id)
+            c_code = (fan_user.country or "CI").upper()
+            fan_countries[c_code] = fan_countries.get(c_code, 0) + 1
+            fan_tips_sum = sum(t.gross_amount_cfa for t in tips_txns if t.fan_id == fan_user.id)
+            fan_tx_count = sum(1 for t in txns if t.fan_id == fan_user.id)
+            loyalty_months = max(1, int((now - sub.start_date).days / 30)) if sub.start_date else 1
             top_fans_data.append({
                 "id": fan_user.id,
-                "name": fan_user.display_name or fan_user.stage_name or "Fan Passionné",
-                "avatar_url": fan_user.avatar_url or "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100",
+                "name": fan_user.display_name or fan_user.stage_name or "Fan",
+                "avatar_url": fan_user.avatar_url,
                 "tier_label": "Super Fan (Palier 3)" if sub.tier == SubscriptionTier.SUPER_FAN else "Fan VIP (Palier 2)" if sub.tier == SubscriptionTier.VIP else "Fan Actif (Palier 1)",
-                "badge": "👑 Super Fan #1" if len(top_fans_data) == 0 else "🔥 Fan Assidu" if len(top_fans_data) == 1 else "⚡ Supporter VIP",
-                "country": fan_user.country or "CI",
-                "total_tips_cfa": 25000 if len(top_fans_data) == 0 else 10000 if len(top_fans_data) == 1 else 5000,
-                "reactions_count": 64 - (len(top_fans_data) * 12),
-                "loyalty_months": 3 + len(top_fans_data)
+                "badge": "👑 Super Fan" if sub.tier == SubscriptionTier.SUPER_FAN else "💎 Fan VIP" if sub.tier == SubscriptionTier.VIP else "⭐ Abonné",
+                "country": c_code,
+                "total_tips_cfa": fan_tips_sum,
+                "reactions_count": fan_tx_count,
+                "loyalty_months": loyalty_months
             })
 
-    # Si la base est encore jeune, compléter avec des profils représentatifs réalistes
-    if len(top_fans_data) < 4:
-        sample_fans = [
-            {"name": "Amadou Diallo", "country": "CI", "tier": "Super Fan (Palier 3)", "badge": "👑 Top Contributeur", "tips": 35000, "reactions": 84, "avatar": "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=100"},
-            {"name": "Aïcha Koné", "country": "SN", "tier": "Fan VIP (Palier 2)", "badge": "🔥 Fan Assidue", "tips": 20000, "reactions": 72, "avatar": "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100"},
-            {"name": "Koffi Serge", "country": "CI", "tier": "Fan VIP (Palier 2)", "badge": "⚡ Super Supporter", "tips": 15000, "reactions": 58, "avatar": "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=100"},
-            {"name": "Fatou N'diaye", "country": "ML", "tier": "Fan Actif (Palier 1)", "badge": "⭐ Fan Régulier", "tips": 7500, "reactions": 43, "avatar": "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=100"},
-        ]
-        for sf in sample_fans:
-            if len(top_fans_data) < 5:
-                top_fans_data.append({
-                    "id": f"fan-{len(top_fans_data)+1}",
-                    "name": sf["name"],
-                    "avatar_url": sf["avatar"],
-                    "tier_label": sf["tier"],
-                    "badge": sf["badge"],
-                    "country": sf["country"],
-                    "total_tips_cfa": sf["tips"],
-                    "reactions_count": sf["reactions"],
-                    "loyalty_months": 4
-                })
-
-    # 11. Répartition Géographique de l'Audience
+    # 11. Répartition Géographique réelle de l'Audience
+    country_names = {
+        "CI": "Côte d'Ivoire",
+        "SN": "Sénégal",
+        "CM": "Cameroun",
+        "ML": "Mali",
+        "CD": "RD Congo",
+        "BF": "Burkina Faso",
+        "TG": "Togo",
+        "BJ": "Bénin",
+        "FR": "France & Diaspora"
+    }
+    total_country_fans = sum(fan_countries.values())
     geographic_distribution = [
-        {"country": "Côte d'Ivoire", "code": "CI", "percentage": 58.4, "fans_count": int(total_estimated_views * 0.584)},
-        {"country": "Sénégal", "code": "SN", "percentage": 18.2, "fans_count": int(total_estimated_views * 0.182)},
-        {"country": "Cameroun", "code": "CM", "percentage": 9.5, "fans_count": int(total_estimated_views * 0.095)},
-        {"country": "Mali", "code": "ML", "percentage": 7.1, "fans_count": int(total_estimated_views * 0.071)},
-        {"country": "Diaspora & France", "code": "FR", "percentage": 6.8, "fans_count": int(total_estimated_views * 0.068)}
-    ]
+        {
+            "country": country_names.get(code, code),
+            "code": code,
+            "percentage": round((cnt / total_country_fans) * 100.0, 1),
+            "fans_count": cnt
+        }
+        for code, cnt in sorted(fan_countries.items(), key=lambda x: x[1], reverse=True)
+    ] if total_country_fans > 0 else []
 
-    # 12. Données Chronologiques / Évolution Hebdomadaire (7 jours et 4 semaines)
-    days_labels = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"]
+    # 12. Données Chronologiques réelles sur les 7 derniers jours
+    days_fr = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"]
+    all_likes_rows = db.query(PostLike).filter(PostLike.post_id.in_(post_ids)).all() if post_ids else []
+    all_comments_rows = db.query(PostComment).filter(PostComment.post_id.in_(post_ids)).all() if post_ids else []
     trend_series = []
-    base_views = 350 + (active_subs_count * 30)
-    for i, d in enumerate(days_labels):
-        day_factor = 1.0 + (0.15 * i) if i >= 4 else 0.85 + (0.05 * i)
+    for offset in range(6, -1, -1):
+        day_dt = (now - timedelta(days=offset)).date()
+        day_txns = [t for t in txns if t.created_at and t.created_at.date() == day_dt]
+        day_subs = db.query(UserSubscription).filter(
+            UserSubscription.artist_id == current_artist.id,
+            UserSubscription.start_date >= datetime.combine(day_dt, datetime.min.time()),
+            UserSubscription.start_date <= datetime.combine(day_dt, datetime.max.time())
+        ).count()
+        day_posts = sum(1 for p in all_posts if p.created_at and p.created_at.date() == day_dt)
+        day_likes = sum(1 for lk in all_likes_rows if lk.created_at and lk.created_at.date() == day_dt)
+        day_comments = sum(1 for cm in all_comments_rows if cm.created_at and cm.created_at.date() == day_dt)
         trend_series.append({
-            "day": d,
-            "views": int(base_views * day_factor),
-            "reactions": int(base_views * day_factor * 0.32),
-            "new_fans": 1 + (i % 3),
-            "revenue_cfa": int(base_views * day_factor * 12)
+            "day": days_fr[day_dt.weekday()],
+            "views": day_posts,
+            "likes": day_likes,
+            "comments": day_comments,
+            "reactions": len(day_txns) + day_subs + day_likes + day_comments,
+            "new_fans": day_subs,
+            "revenue_cfa": int(sum(t.net_artist_cfa for t in day_txns))
         })
 
-    # 13. Recommandations Intelligentes pour Maximiser l'Engagement
-    smart_insights = [
-        {
+    # 13. Recommandations basées sur l'état réel du compte
+    smart_insights = []
+    if posts_count == 0:
+        smart_insights.append({
             "id": 1,
             "type": "opportunity",
-            "title": "Pic d'engagement en fin de semaine",
-            "description": "Vos fans sont 45% plus actifs les vendredis et samedis soirs entre 19h et 22h. Programmez vos sorties audio et directs lives sur ce créneau.",
-            "impact": "+35% de réactions"
-        },
-        {
+            "title": "Publiez votre premier contenu",
+            "description": "Votre studio est prêt. Publiez un premier morceau, vidéo ou photo pour apparaître dans le fil d'actualité des fans.",
+            "impact": "Lancement"
+        })
+    if active_subs_count == 0:
+        smart_insights.append({
             "id": 2,
             "type": "retention",
-            "title": "Fidélité exceptionnelle des Abonnés VIP",
-            "description": "Votre taux de rétention de 92.4% prouve la valeur de vos contenus exclusifs. Pensez à récompenser vos 3 Super Fans avec un message audio personnalisé.",
-            "impact": "+18% de pourboires"
-        },
-        {
-            "id": 3,
-            "type": "format",
-            "title": "La vidéo courte génère le meilleur partage",
-            "description": "Vos clips vidéo et teasers convertissent 2.8x plus de fans gratuits en abonnés payants que les simples images.",
-            "impact": "+24% de conversion"
-        }
-    ]
+            "title": "Configurez vos paliers VIP",
+            "description": "Ajustez vos 3 paliers d'abonnement dans l'onglet Paliers VIP et partagez du contenu découverte gratuit pour convertir vos premiers abonnés.",
+            "impact": "Acquisition"
+        })
 
     return {
         # Clés de compatibilité ascendante avec DashboardOverview
         "engagement": {
             "rate": engagement_rate,
-            "status": "Exceptionnel" if engagement_rate >= 90 else "Très Élevé" if engagement_rate >= 80 else "En Progression",
+            "status": "Élevé" if engagement_rate >= 70 else "En Progression" if engagement_rate > 0 else "Démarrage",
             "active_vip_fans": active_subs_count,
-            "retention_rate": 92.4,
-            "average_reactions_per_post": 140 + (active_subs_count * 15),
-            "vip_messages_response_rate": 96.0
+            "retention_rate": retention_rate,
+            "average_reactions_per_post": round((len(txns) + total_interactions) / posts_count, 1) if posts_count > 0 else 0,
+            "vip_messages_response_rate": 0.0
         },
         "evolution": {
             "growth_rate": monthly_growth_rate,
             "period": "ce mois-ci",
             "popularity_score": popularity_score,
-            "popularity_gain": int(popularity_score * 0.18) if popularity_score > 0 else 120,
+            "popularity_gain": recent_subs_count * 150,
             "platform_rank": rank,
             "total_ranked_artists": len(all_artists),
-            "content_regularity": 94.0,
-            "badge": "👑 Top Star" if rank == 1 else "🔥 Tendance Majeure" if rank <= 3 else "⭐ Créateur Établi"
+            "content_regularity": min(100.0, float(posts_count * 20)) if posts_count > 0 else 0.0,
+            "badge": "👑 Top Star" if rank == 1 and popularity_score > 0 else "🔥 Tendance Majeure" if rank <= 3 and popularity_score > 0 else "🌱 Nouveau Créateur"
         },
-        # Nouvelles métriques exhaustives d'activité et d'engagement fan
+        # Nouvelles métriques exhaustives réelles
         "activities": {
             "total_posts": posts_count,
             "posts_music": music_count,
@@ -401,9 +431,9 @@ def get_artist_analytics(
             "total_views": total_estimated_views,
             "total_likes": total_estimated_likes,
             "total_comments": total_estimated_comments,
-            "total_shares": int(total_estimated_views * 0.04),
-            "vip_messages_response_rate": 96.0,
-            "retention_rate": 92.4,
+            "total_shares": 0,
+            "vip_messages_response_rate": 0.0,
+            "retention_rate": retention_rate,
             "active_vip_fans": active_subs_count,
             "simple_tier_count": simple_tier_count,
             "vip_tier_count": vip_tier_count,

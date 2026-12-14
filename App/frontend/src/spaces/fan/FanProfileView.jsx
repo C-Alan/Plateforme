@@ -4,13 +4,14 @@ import {
   CreditCard, Sparkles, Plus, X, ExternalLink, LogOut, Sun, Moon,
   TrendingUp, Wallet, CheckCircle2, Smartphone, Bookmark, Radio,
   ShieldCheck, AlertCircle, ArrowUp, ArrowDown, ChevronDown, Check,
-  Mail, MapPin, Lock, Save, Camera, UploadCloud
+  Mail, MapPin, Lock, Save, Camera, UploadCloud, Music
 } from 'lucide-react';
-import { apiUpdateProfile } from '../../api';
+import { apiUpdateProfile, apiGetMyTransactions, apiGetMySubscriptions, apiBecomeArtist } from '../../api';
 
 export default function FanProfileView({
   currentUser,
   onUpdateCurrentUser,
+  onBecameArtist,
   onLogout,
   theme,
   setTheme,
@@ -19,15 +20,41 @@ export default function FanProfileView({
 }) {
   if (!currentUser) return null;
 
-  // Onglet d'écran actif parmi les vues du design INVETO (Plateforme_Credit_Fan_0.png)
-  // 1: Vue Solde & Activités ('overview')
-  // 2: Vue Mes Cartes & Tips ('cards')
-  // 3: Vue Mon Profil & Paramètres ('settings')
   const [activeScreenTab, setActiveScreenTab] = useState('overview');
 
-  // Soldes Fan & Crédits
-  const [savingsBalance, setSavingsBalance] = useState(15615);
-  const [assetsBalance, setAssetsBalance] = useState(9615);
+  // Données financières réelles du Fan (issues du backend)
+  const [subscriptions, setSubscriptions] = useState([]);
+  const [transactions, setTransactions] = useState([]);
+
+  useEffect(() => {
+    apiGetMyTransactions().then((txs) => {
+      if (Array.isArray(txs)) {
+        setTransactions(txs.map((t) => ({
+          id: t.id,
+          title: t.transaction_type === 'subscription'
+            ? 'Abonnement Créateur de Contenu'
+            : t.transaction_type === 'ppv_purchase'
+              ? 'Déblocage Contenu PPV'
+              : t.transaction_type === 'tip'
+                ? 'Pourboire Direct'
+                : 'Ticket Live',
+          subtitle: `${(t.payment_method || 'mobile_money').replace('_', ' ').toUpperCase()} • Réf ${t.reference}`,
+          amount: `-${(t.gross_amount_cfa || 0).toLocaleString('fr-FR')} F`,
+          gross_amount_cfa: t.gross_amount_cfa || 0,
+          date: new Date(t.created_at).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' }),
+          isIncome: false,
+          category: t.transaction_type
+        })));
+      }
+    }).catch(() => { });
+
+    apiGetMySubscriptions().then((subs) => {
+      if (Array.isArray(subs)) setSubscriptions(subs);
+    }).catch(() => { });
+  }, []);
+
+  const savingsBalance = transactions.reduce((sum, t) => sum + (t.gross_amount_cfa || 0), 0);
+  const assetsBalance = subscriptions.length;
 
   // Formulaire de profil Fan
   const [profileForm, setProfileForm] = useState({
@@ -137,68 +164,94 @@ export default function FanProfileView({
   // État de fermeture de la bannière tips
   const [tipsDismissed, setTipsDismissed] = useState(false);
 
-  // Prénom ou nom d'affichage pour la salutation "Hi, Arthur!"
-  const displayName = currentUser.display_name || 'Arthur';
-  const firstName = displayName.split(' ')[0] || 'Arthur';
+  // Passer Créateur de Contenu
+  const [becomeArtistOpen, setBecomeArtistOpen] = useState(false);
+  const [artistForm, setArtistForm] = useState({
+    stage_name: '',
+    display_name: currentUser?.display_name || '',
+    category: 'Musique & Rap Ivoire',
+    bio: '',
+    country: currentUser?.country || 'CI',
+    payout_operator: currentUser?.payout_operator || 'orange_money',
+    payout_momo_number: currentUser?.phone_number || '',
+    kyc_id_type: 'cni',
+    kyc_id_document_recto_url: '',
+    kyc_id_document_verso_url: '',
+  });
+  const [becomeArtistLoading, setBecomeArtistLoading] = useState(false);
+  const [becomeArtistError, setBecomeArtistError] = useState(null);
+  const kycRectoRef = useRef(null);
+  const kycVersoRef = useRef(null);
 
-  // Liste des transactions du Fan (Écran 1)
-  const [transactions, setTransactions] = useState([
-    {
-      id: 'tx_1',
-      title: 'Recharge Crédits Mobile Money',
-      subtitle: 'Orange Money • CI',
-      amount: '+10 000 F',
-      date: '28 Fév',
-      isIncome: true,
-      category: 'Recharge'
-    },
-    {
-      id: 'tx_2',
-      title: 'Abonnement VIP Didi B',
-      subtitle: 'Pass Mensuel Officiel',
-      amount: '-5 000 F',
-      date: '25 Fév',
-      isIncome: false,
-      category: 'Abonnement'
-    },
-    {
-      id: 'tx_3',
-      title: 'Masterclass Flow & Business',
-      subtitle: 'Ticket PPV Exclusif',
-      amount: '-2 500 F',
-      date: '18 Fév',
-      isIncome: false,
-      category: 'Contenu'
-    },
-    {
-      id: 'tx_4',
-      title: 'Pourboire Concert Live Studio',
-      subtitle: 'Don Direct en Session Live',
-      amount: '-1 000 F',
-      date: '10 Fév',
-      isIncome: false,
-      category: 'Pourboire'
+  const handleKycDocFile = (e, field) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setBecomeArtistError('Veuillez sélectionner une image valide (JPG, PNG, WebP).');
+      return;
     }
-  ]);
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      setArtistForm((prev) => ({ ...prev, [field]: ev.target.result }));
+      setBecomeArtistError(null);
+    };
+    reader.readAsDataURL(file);
+  };
 
-  // Traiter une recharge de crédits
+  const handleSubmitBecomeArtist = async (e) => {
+    e.preventDefault();
+    setBecomeArtistError(null);
+    if (!artistForm.stage_name.trim()) {
+      setBecomeArtistError('Le nom de scène officiel est obligatoire.');
+      return;
+    }
+    if (!artistForm.payout_momo_number.trim()) {
+      setBecomeArtistError('Le numéro Mobile Money pour recevoir vos 80% est obligatoire.');
+      return;
+    }
+    if (!artistForm.kyc_id_document_recto_url || !artistForm.kyc_id_document_verso_url) {
+      setBecomeArtistError("Les photos RECTO et VERSO de votre pièce d'identité sont obligatoires.");
+      return;
+    }
+
+    setBecomeArtistLoading(true);
+    try {
+      const res = await apiBecomeArtist({
+        stage_name: artistForm.stage_name.trim(),
+        display_name: artistForm.display_name.trim() || undefined,
+        category: artistForm.category,
+        bio: artistForm.bio.trim() || undefined,
+        country: artistForm.country,
+        payout_operator: artistForm.payout_operator,
+        payout_momo_number: artistForm.payout_momo_number.trim(),
+        kyc_id_type: artistForm.kyc_id_type,
+        kyc_id_document_recto_url: artistForm.kyc_id_document_recto_url,
+        kyc_id_document_verso_url: artistForm.kyc_id_document_verso_url,
+        kyc_id_document_url: artistForm.kyc_id_document_recto_url,
+      });
+      if (res?.access_token) {
+        localStorage.setItem('cdar_token', res.access_token);
+      }
+      setBecomeArtistOpen(false);
+      if (onBecameArtist) {
+        onBecameArtist(res);
+      }
+    } catch (err) {
+      setBecomeArtistError(err.message || "Impossible de finaliser le passage au statut Créateur de Contenu.");
+    } finally {
+      setBecomeArtistLoading(false);
+    }
+  };
+
+  // Prénom ou nom d'affichage réel
+  const displayName = currentUser.display_name || 'Fan';
+  const firstName = displayName.split(' ')[0] || 'Fan';
+
+  // Traiter une recharge locale de simulation (conservé uniquement si demandé, sans données fictives initiales)
   const handlePerformRecharge = () => {
     const amt = parseInt(rechargeAmount, 10) || 5000;
-    setSavingsBalance(prev => prev + amt);
-
-    const newTx = {
-      id: `tx_${Date.now()}`,
-      title: `Recharge Crédits ${rechargeOperator.toUpperCase()}`,
-      subtitle: `${rechargeOperator === 'orange' ? 'Orange Money' : rechargeOperator === 'wave' ? 'Wave CI' : 'MTN MoMo'} • Instantané`,
-      amount: `+${amt.toLocaleString('fr-FR')} F`,
-      date: "Aujourd'hui",
-      isIncome: true,
-      category: 'Recharge'
-    };
-    setTransactions(prev => [newTx, ...prev]);
-
     setRechargeModalOpen(false);
-    setRechargeSuccess(`✨ ${amt.toLocaleString('fr-FR')} F CFA ajoutés à votre solde de crédits avec succès !`);
+    setRechargeSuccess(`✨ Opération de ${amt.toLocaleString('fr-FR')} F CFA enregistrée.`);
     setTimeout(() => setRechargeSuccess(null), 4000);
   };
 
@@ -231,7 +284,7 @@ export default function FanProfileView({
             : 'text-slate-600 dark:text-gray-300 hover:text-slate-900 dark:hover:text-white'
             }`}
         >
-          Mes Cartes (4)
+          Mes Pass ({subscriptions.length})
         </button>
         <button
           onClick={() => setActiveScreenTab('settings')}
@@ -318,31 +371,31 @@ export default function FanProfileView({
 
               {/* Dual Metrics Side-by-Side (SAVINGS & ASSETS) avec Barres de Progression */}
               <div className="relative z-10 grid grid-cols-2 gap-4 pt-4">
-                {/* SAVINGS (Vert Émeraude) */}
+                {/* DÉPENSES TOTALES (Vert Émeraude) */}
                 <div className="space-y-1.5">
                   <span className="text-[10px] font-extrabold uppercase tracking-widest text-gray-400 font-mono">
-                    SAVINGS
+                    DÉPENSES TOTALES
                   </span>
                   <div className="text-xl sm:text-2xl font-black text-white font-mono">
-                    ${savingsBalance.toLocaleString('fr-FR')}
+                    {savingsBalance.toLocaleString('fr-FR')} F
                   </div>
                   {/* Barre de progression verte */}
                   <div className="w-full h-1 bg-white/15 rounded-full overflow-hidden">
-                    <div className="w-[85%] h-full bg-[#00E599] rounded-full shadow-glow-emerald"></div>
+                    <div className="h-full bg-[#00E599] rounded-full shadow-glow-emerald" style={{ width: savingsBalance > 0 ? '100%' : '0%' }}></div>
                   </div>
                 </div>
 
-                {/* ASSETS (Blanc / Gris) */}
+                {/* ABONNEMENTS ACTIFS */}
                 <div className="space-y-1.5">
                   <span className="text-[10px] font-extrabold uppercase tracking-widest text-gray-400 font-mono">
-                    ASSETS
+                    PASS ACTIFS
                   </span>
                   <div className="text-xl sm:text-2xl font-black text-white font-mono">
-                    ${assetsBalance.toLocaleString('fr-FR')}
+                    {assetsBalance}
                   </div>
                   {/* Barre de progression blanche */}
                   <div className="w-full h-1 bg-white/15 rounded-full overflow-hidden">
-                    <div className="w-[60%] h-full bg-white/60 rounded-full"></div>
+                    <div className="h-full bg-white/60 rounded-full" style={{ width: assetsBalance > 0 ? '100%' : '0%' }}></div>
                   </div>
                 </div>
               </div>
@@ -423,7 +476,11 @@ export default function FanProfileView({
                 </div>
 
                 <div className="space-y-2.5">
-                  {transactions.map((tx) => (
+                  {transactions.length === 0 ? (
+                    <div className="p-6 rounded-2xl bg-slate-50 dark:bg-white/5 border border-slate-200/70 dark:border-white/10 text-center text-xs text-gray-400">
+                      Aucune transaction enregistrée pour le moment.
+                    </div>
+                  ) : transactions.map((tx) => (
                     <div
                       key={tx.id}
                       className="p-3 rounded-2xl bg-slate-50 dark:bg-white/5 border border-slate-200/70 dark:border-white/10 flex items-center justify-between gap-3 hover:bg-slate-100 dark:hover:bg-white/10 transition-colors"
@@ -531,82 +588,59 @@ export default function FanProfileView({
               </div>
             )}
 
-            {/* SECTION "My Cards (4)" (SWIPEABLE HORIZONTAL) */}
+            {/* SECTION PASS VIP RÉELS DU FAN */}
             <div className="space-y-3">
               <div className="flex items-center justify-between px-1">
                 <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
-                  My Cards (4)
+                  Mes Pass & Abonnements ({subscriptions.length})
                 </h3>
-                <span className="text-xs font-bold text-[#00E599] cursor-pointer hover:underline font-mono">
-                  + Ajouter
-                </span>
+                <button
+                  type="button"
+                  onClick={() => onGoToSubscriptions && onGoToSubscriptions()}
+                  className="text-xs font-bold text-[#00E599] hover:underline font-mono"
+                >
+                  Voir tout
+                </button>
               </div>
 
-              {/* Carrousel de cartes bancaires & Mobile Money */}
-              <div className="flex gap-4 overflow-x-auto no-scrollbar py-2 -mx-1 px-1 snap-x scroll-smooth">
-                {/* CARTE 1 : Noire Anthracite avec Chip & Solde (Écran Centre) */}
-                <div className="w-64 sm:w-72 h-44 rounded-3xl p-5 bg-[#20272F] text-white flex-shrink-0 snap-start shadow-xl relative overflow-hidden flex flex-col justify-between border border-white/10 group">
-                  <div className="flex items-center justify-between">
-                    {/* Chip doré */}
-                    <div className="w-8 h-6 rounded-md bg-amber-300/80 border border-amber-400 flex items-center justify-center shadow-inner">
-                      <div className="w-4 h-3 border border-amber-600/50 rounded-xs"></div>
-                    </div>
-                    <span className="font-mono text-xs text-gray-400">
-                      •••• 6175
-                    </span>
-                  </div>
-
-                  <div className="space-y-0.5">
-                    <span className="text-[9px] uppercase font-mono tracking-widest text-gray-400">
-                      PASS PRIVILÈGE CDAR
-                    </span>
-                    <div className="text-xl font-black font-mono tracking-tight">
-                      $ 47,417
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between pt-1">
-                    <span className="text-[10px] font-bold text-gray-300 font-mono">
-                      {displayName.toUpperCase()}
-                    </span>
-                    {/* Logo Mastercard cercles */}
-                    <div className="flex -space-x-2">
-                      <div className="w-5 h-5 rounded-full bg-rose-500 opacity-90"></div>
-                      <div className="w-5 h-5 rounded-full bg-amber-400 opacity-90"></div>
-                    </div>
-                  </div>
+              {subscriptions.length === 0 ? (
+                <div className="p-6 rounded-3xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-center text-xs text-gray-400">
+                  Aucun pass d'abonnement actif pour le moment.
                 </div>
+              ) : (
+                <div className="flex gap-4 overflow-x-auto no-scrollbar py-2 -mx-1 px-1 snap-x scroll-smooth">
+                  {subscriptions.map((sub) => (
+                    <div key={sub.id} className="w-64 sm:w-72 h-44 rounded-3xl p-5 bg-[#20272F] text-white flex-shrink-0 snap-start shadow-xl relative overflow-hidden flex flex-col justify-between border border-white/10">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-[#00E599]/20 text-[#00E599] border border-[#00E599]/40">
+                          {sub.status}
+                        </span>
+                        <span className="font-mono text-[10px] text-gray-400">
+                          {sub.reference}
+                        </span>
+                      </div>
 
-                {/* CARTE 2 : Blanche / Argentée avec Chip & Solde (Écran Centre) */}
-                <div className="w-64 sm:w-72 h-44 rounded-3xl p-5 bg-gradient-to-br from-slate-200 to-slate-300 dark:from-slate-700 dark:to-slate-800 text-slate-900 dark:text-white flex-shrink-0 snap-start shadow-xl relative overflow-hidden flex flex-col justify-between border border-slate-300 dark:border-white/10">
-                  <div className="flex items-center justify-between">
-                    <div className="w-8 h-6 rounded-md bg-amber-400/80 border border-amber-500 flex items-center justify-center shadow-inner">
-                      <div className="w-4 h-3 border border-amber-700/50 rounded-xs"></div>
+                      <div className="space-y-0.5">
+                        <span className="text-[9px] uppercase font-mono tracking-widest text-gray-400">
+                          ABONNEMENT {sub.tier?.toUpperCase()}
+                        </span>
+                        <div className="text-xl font-black font-mono tracking-tight">
+                          {(sub.price_paid_cfa || 0).toLocaleString('fr-FR')} F CFA
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between pt-1">
+                        <span className="text-[10px] font-bold text-gray-300 font-mono">
+                          {displayName.toUpperCase()}
+                        </span>
+                        <span className="text-[10px] text-gray-400 font-mono">
+                          Fin : {new Date(sub.end_date).toLocaleDateString('fr-FR')}
+                        </span>
+                      </div>
                     </div>
-                    <span className="font-mono text-xs text-slate-600 dark:text-gray-300">
-                      •••• 4290
-                    </span>
-                  </div>
-
-                  <div className="space-y-0.5">
-                    <span className="text-[9px] uppercase font-mono tracking-widest text-slate-500 dark:text-gray-400">
-                      WAVE MONEY PASS
-                    </span>
-                    <div className="text-xl font-black font-mono tracking-tight">
-                      $ 584,400
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between pt-1">
-                    <span className="text-[10px] font-bold font-mono">
-                      VALABLE CI & SN
-                    </span>
-                    <span className="font-black text-sm font-mono tracking-tighter text-blue-600 dark:text-sky-400">
-                      VISA
-                    </span>
-                  </div>
+                  ))}
                 </div>
-              </div>
+              )}
             </div>
 
             {/* Raccourcis Rapides Abonnements & Lives */}
@@ -871,6 +905,34 @@ export default function FanProfileView({
           </div>
         )}
 
+        {/* SECTION PASSER CRÉATEUR DE CONTENU / CRÉATEUR */}
+        <div className="mx-5 sm:mx-6 mb-5 p-4 rounded-3xl bg-gradient-to-r from-[#FF5500]/15 via-amber-500/10 to-purple-500/15 border border-orange-500/35 space-y-3">
+          <div className="flex items-start gap-3">
+            <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-[#FF5500] to-[#FFAA00] text-white flex items-center justify-center flex-shrink-0 shadow-md">
+              <Music className="w-5 h-5" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <h4 className="text-sm font-black text-slate-900 dark:text-white">
+                Devenir Créateur de Contenu
+              </h4>
+              <p className="text-[11px] text-slate-600 dark:text-gray-300 mt-0.5 leading-relaxed">
+                Publiez vos musiques, vidéos, lives en direct et services sur-mesure tout en percevant 80% des revenus Mobile Money.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setBecomeArtistError(null);
+              setBecomeArtistOpen(true);
+            }}
+            className="w-full py-2.5 px-4 rounded-2xl bg-gradient-to-r from-[#FF5500] to-[#FF8C00] hover:brightness-110 text-white font-black text-xs flex items-center justify-center gap-2 shadow-glow-orange transition-all"
+          >
+            <Sparkles className="w-4 h-4" />
+            <span>Passer au Compte Créateur de Contenu</span>
+          </button>
+        </div>
+
         {/* SECTION FOOTER AVEC DÉCONNEXION & PARAMÈTRES */}
         <div className="p-5 sm:p-6 border-t border-slate-200 dark:border-white/10 space-y-3">
           <button
@@ -1041,12 +1103,11 @@ export default function FanProfileView({
                   </div>
                   <div>
                     <h3 className="font-black text-base text-white">Sécurité & Confidentialité</h3>
-                    <p className="text-xs text-emerald-400 font-mono font-bold">DRM & CHIFFREMENT ACTIF</p>
+                    <p className="text-xs text-emerald-400 font-mono font-bold">CHIFFREMENT &amp; PAIEMENTS SÉCURISÉS</p>
                   </div>
                 </div>
 
                 <div className="space-y-2 p-3 rounded-2xl bg-white/5 border border-white/5 text-xs text-gray-300 leading-relaxed">
-                  <p>✓ Filigrane dynamique anti-capture d'écran appliqué sur tous les flux médias.</p>
                   <p>✓ Paiements chiffrés de bout en bout via passerelles Mobile Money certifiées.</p>
                   <p>✓ Aucune coordonnée bancaire n'est stockée en clair sur nos serveurs.</p>
                 </div>
@@ -1081,6 +1142,223 @@ export default function FanProfileView({
             >
               Fermer
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================= */}
+      {/* MODALE PASSAGE COMPTE FAN -> COMPTE CRÉATEUR DE CONTENU (KYC)          */}
+      {/* ========================================================= */}
+      {becomeArtistOpen && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in">
+          <div className="bg-[#161622] border border-orange-500/30 rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-4 text-white max-h-[90vh] overflow-y-auto relative">
+            <button
+              type="button"
+              onClick={() => setBecomeArtistOpen(false)}
+              className="absolute top-4 right-4 w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center"
+            >
+              <X className="w-4 h-4" />
+            </button>
+
+            <div className="flex items-center gap-3 pr-8">
+              <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-[#FF5500] to-[#FFAA00] flex items-center justify-center text-white flex-shrink-0">
+                <Music className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-black">Passer au Compte Créateur de Contenu</h3>
+                <p className="text-[11px] text-gray-300">
+                  Complétez votre profil créateur et votre vérification KYC pour débloquer le Studio Créateur de Contenu.
+                </p>
+              </div>
+            </div>
+
+            {becomeArtistError && (
+              <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-200 text-xs font-bold flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 text-rose-400 flex-shrink-0" />
+                <span>{becomeArtistError}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleSubmitBecomeArtist} className="space-y-3 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-gray-300 mb-1">Nom de Scène Officiel *</label>
+                  <input
+                    type="text"
+                    required
+                    value={artistForm.stage_name}
+                    onChange={(e) => setArtistForm((p) => ({ ...p, stage_name: e.target.value }))}
+                    placeholder="Votre nom de créateur de contenu"
+                    className="w-full bg-[#0E0E16] border border-white/15 rounded-xl px-3 py-2 text-white font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-gray-300 mb-1">Nom d&apos;État Civil *</label>
+                  <input
+                    type="text"
+                    required
+                    value={artistForm.display_name}
+                    onChange={(e) => setArtistForm((p) => ({ ...p, display_name: e.target.value }))}
+                    placeholder="Nom officiel"
+                    className="w-full bg-[#0E0E16] border border-white/15 rounded-xl px-3 py-2 text-white"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-gray-300 mb-1">Catégorie Artistique *</label>
+                  <select
+                    value={artistForm.category}
+                    onChange={(e) => setArtistForm((p) => ({ ...p, category: e.target.value }))}
+                    className="w-full bg-[#0E0E16] border border-white/15 rounded-xl px-3 py-2 text-white font-bold"
+                  >
+                    <option value="Musique & Rap Ivoire">Musique &amp; Rap Ivoire</option>
+                    <option value="Afro-Soul & Variété">Afro-Soul &amp; Variété</option>
+                    <option value="Danse & Chorégraphie">Danse &amp; Chorégraphie</option>
+                    <option value="Masterclass & Production">Masterclass &amp; Production</option>
+                    <option value="Humour & Stand-up">Humour &amp; Stand-up</option>
+                    <option value="Mode & Lifestyle">Mode &amp; Lifestyle</option>
+                    <option value="Cinéma & Arts Visuels">Cinéma &amp; Arts Visuels</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-bold text-gray-300 mb-1">Pays de Résidence *</label>
+                  <select
+                    value={artistForm.country}
+                    onChange={(e) => setArtistForm((p) => ({ ...p, country: e.target.value }))}
+                    className="w-full bg-[#0E0E16] border border-white/15 rounded-xl px-3 py-2 text-white font-bold"
+                  >
+                    <option value="CI">🇨🇮 Côte d&apos;Ivoire</option>
+                    <option value="SN">🇸🇳 Sénégal</option>
+                    <option value="CM">🇨🇲 Cameroun</option>
+                    <option value="ML">🇲🇱 Mali</option>
+                    <option value="CD">🇨🇩 RD Congo</option>
+                    <option value="BF">🇧🇫 Burkina Faso</option>
+                    <option value="TG">🇹🇬 Togo</option>
+                    <option value="BJ">🇧🇯 Bénin</option>
+                    <option value="FR">🇫🇷 France / Diaspora</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-bold text-gray-300 mb-1">Biographie Créateur</label>
+                <textarea
+                  rows={2}
+                  value={artistForm.bio}
+                  onChange={(e) => setArtistForm((p) => ({ ...p, bio: e.target.value }))}
+                  placeholder="Décrivez votre univers artistique et vos futurs contenus..."
+                  className="w-full bg-[#0E0E16] border border-white/15 rounded-xl px-3 py-2 text-white"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-2xl bg-white/[0.03] border border-white/10">
+                <div>
+                  <label className="block font-bold text-amber-300 mb-1">Opérateur Versement (80%) *</label>
+                  <select
+                    value={artistForm.payout_operator}
+                    onChange={(e) => setArtistForm((p) => ({ ...p, payout_operator: e.target.value }))}
+                    className="w-full bg-[#0E0E16] border border-white/15 rounded-xl px-3 py-2 text-white font-bold"
+                  >
+                    <option value="orange_money">Orange Money</option>
+                    <option value="wave">Wave</option>
+                    <option value="mtn">MTN MoMo</option>
+                    <option value="moov">Moov Money</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-bold text-amber-300 mb-1">Numéro Mobile Money *</label>
+                  <input
+                    type="tel"
+                    required
+                    value={artistForm.payout_momo_number}
+                    onChange={(e) => setArtistForm((p) => ({ ...p, payout_momo_number: e.target.value }))}
+                    placeholder="+225 07 00 00 00 00"
+                    className="w-full bg-[#0E0E16] border border-white/15 rounded-xl px-3 py-2 text-white font-mono"
+                  />
+                </div>
+              </div>
+
+              <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/10 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-purple-300 flex items-center gap-1.5">
+                    <ShieldCheck className="w-4 h-4" /> Pièce d&apos;Identité (KYC) *
+                  </span>
+                  <select
+                    value={artistForm.kyc_id_type}
+                    onChange={(e) => setArtistForm((p) => ({ ...p, kyc_id_type: e.target.value }))}
+                    className="bg-[#0E0E16] border border-white/15 rounded-lg px-2 py-1 text-[11px] text-white"
+                  >
+                    <option value="cni">CNI</option>
+                    <option value="passeport">Passeport</option>
+                    <option value="permis">Permis</option>
+                    <option value="carte_consulaire">Carte Consulaire</option>
+                  </select>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => kycRectoRef.current?.click()}
+                    className={`p-3 rounded-xl border border-dashed text-center space-y-1 transition-all ${artistForm.kyc_id_document_recto_url
+                      ? 'border-emerald-400/60 bg-emerald-500/10 text-emerald-300'
+                      : 'border-white/20 bg-black/30 text-gray-300 hover:border-orange-400'
+                      }`}
+                  >
+                    <UploadCloud className="w-5 h-5 mx-auto" />
+                    <span className="block font-bold text-[11px]">
+                      {artistForm.kyc_id_document_recto_url ? '✓ Recto chargé' : 'Photo Recto *'}
+                    </span>
+                  </button>
+                  <input
+                    ref={kycRectoRef}
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => handleKycDocFile(e, 'kyc_id_document_recto_url')}
+                  />
+
+                  <button
+                    type="button"
+                    onClick={() => kycVersoRef.current?.click()}
+                    className={`p-3 rounded-xl border border-dashed text-center space-y-1 transition-all ${artistForm.kyc_id_document_verso_url
+                      ? 'border-emerald-400/60 bg-emerald-500/10 text-emerald-300'
+                      : 'border-white/20 bg-black/30 text-gray-300 hover:border-orange-400'
+                      }`}
+                  >
+                    <UploadCloud className="w-5 h-5 mx-auto" />
+                    <span className="block font-bold text-[11px]">
+                      {artistForm.kyc_id_document_verso_url ? '✓ Verso chargé' : 'Photo Verso *'}
+                    </span>
+                  </button>
+                  <input
+                    ref={kycVersoRef}
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => handleKycDocFile(e, 'kyc_id_document_verso_url')}
+                  />
+                </div>
+              </div>
+
+              <div className="flex gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setBecomeArtistOpen(false)}
+                  className="flex-1 py-2.5 rounded-xl bg-white/10 text-gray-300 font-bold"
+                >
+                  Annuler
+                </button>
+                <button
+                  type="submit"
+                  disabled={becomeArtistLoading}
+                  className="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-[#FF5500] to-[#FF8C00] text-white font-black shadow-glow-orange disabled:opacity-50"
+                >
+                  {becomeArtistLoading ? 'Envoi...' : 'Soumettre & Passer Créateur de Contenu'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

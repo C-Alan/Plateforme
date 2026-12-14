@@ -1,25 +1,99 @@
+import uuid
 import pytest
 from app.database import Base, engine, SessionLocal, ensure_schema_updates
 from app.models.user import User, UserRole, KYCStatus
+from app.models.post import Post, ContentType, Visibility
+from app.models.live import LiveStream, LiveAccessType, LiveStatus
+from app.models.wallet import ArtistWallet
+from app.models.transaction import Transaction, TransactionType, PaymentMethod, TransactionStatus
+from app.models.subscription import UserSubscription, SubscriptionTier, SubscriptionStatus
 from app.api.admin import (
     get_admin_posts, moderate_post, get_admin_lives, intervene_live,
     get_artists_revenues, get_artists_ranking, PostModerationRequest, LiveInterventionRequest
 )
-from app.seed import seed_database_if_empty, seed_admin_demo_ecosystem
+from app.seed import ensure_default_admin
+from app.services.auth_service import get_password_hash
 
 
 def test_admin_console_endpoints():
     Base.metadata.create_all(bind=engine)
     ensure_schema_updates(engine)
     db = SessionLocal()
+    uid = uuid.uuid4().hex[:8]
 
     try:
-        # 1. Vérifier que les données sont amorcées
-        seed_database_if_empty(db)
-        seed_admin_demo_ecosystem(db)
+        # 1. Créer uniquement l'admin + données isolées dans la DB de test temporaire
+        ensure_default_admin(db)
 
         admin_user = db.query(User).filter(User.role == UserRole.SUPER_ADMIN).first()
         assert admin_user is not None
+
+        artist = User(
+            email=f"art_admin_{uid}@cdar.ci",
+            hashed_password=get_password_hash("Password123!"),
+            role=UserRole.ARTIST,
+            stage_name=f"Artist {uid}",
+            category="Musique",
+            country="CI",
+            payout_momo_number="+2250700112233",
+            payout_operator="orange_money",
+            kyc_status=KYCStatus.VERIFIED,
+        )
+        fan = User(
+            email=f"fan_admin_{uid}@cdar.ci",
+            hashed_password=get_password_hash("Password123!"),
+            role=UserRole.FAN,
+            display_name=f"Fan {uid}",
+            country="CI",
+        )
+        db.add_all([artist, fan])
+        db.flush()
+
+        post = Post(
+            reference=f"POST-ADM-{uid}",
+            artist_id=artist.id,
+            title="Publication Test Admin",
+            content_type=ContentType.MUSIC,
+            visibility=Visibility.FREE,
+            media_url="https://example.com/audio.mp3",
+            is_published=True,
+        )
+        live = LiveStream(
+            reference=f"LIVE-ADM-{uid}",
+            artist_id=artist.id,
+            title="Live Test Admin",
+            access_type=LiveAccessType.FREE,
+            status=LiveStatus.LIVE,
+            current_viewers=3,
+        )
+        wallet = ArtistWallet(
+            artist_id=artist.id,
+            total_earned_cfa=8000.0,
+            total_withdrawn_cfa=0.0,
+            available_balance_cfa=8000.0,
+        )
+        txn = Transaction(
+            reference=f"TXN-ADM-{uid}",
+            fan_id=fan.id,
+            artist_id=artist.id,
+            transaction_type=TransactionType.SUBSCRIPTION,
+            payment_method=PaymentMethod.ORANGE_MONEY,
+            gross_amount_cfa=10000.0,
+            platform_commission_cfa=2000.0,
+            net_artist_cfa=8000.0,
+            status=TransactionStatus.SUCCESSFUL,
+            provider="mobile_money",
+        )
+        sub = UserSubscription(
+            reference=f"SUB-ADM-{uid}",
+            fan_id=fan.id,
+            artist_id=artist.id,
+            tier=SubscriptionTier.VIP,
+            price_paid_cfa=10000.0,
+            status=SubscriptionStatus.ACTIVE,
+        )
+        db.add_all([post, live, wallet, txn, sub])
+        db.commit()
 
         # 2. Test Gestion & Vérification de Contenu (Sensibilité)
         posts = get_admin_posts(status_filter="all", search=None, artist_id=None, current_admin=admin_user, db=db)

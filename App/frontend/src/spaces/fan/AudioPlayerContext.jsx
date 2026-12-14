@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useRef, useEffect } from 'react';
+import { apiRecordPostView } from '../../api';
 
 const AudioPlayerContext = createContext(null);
 
@@ -94,6 +95,11 @@ export function AudioPlayerProvider({ children }) {
       console.warn("Audio autoplay blocked or failed, waiting for user gesture:", err);
       setIsPlaying(false);
     });
+
+    const rawId = typeof track.id === 'string' && track.id.startsWith('post-') ? track.id.slice(5) : track.id;
+    if (rawId && localStorage.getItem('cdar_token')) {
+      apiRecordPostView(rawId, 'listen').catch(() => {});
+    }
   };
 
   const togglePlay = () => {

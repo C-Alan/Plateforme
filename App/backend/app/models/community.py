@@ -7,7 +7,7 @@ from app.database import Base
 
 
 class ArtistCommunity(Base):
-    """Espace communautaire officiel créé et administré par l'artiste"""
+    """Espace communautaire officiel créé et administré par le créateur de contenu"""
     __tablename__ = "artist_communities"
 
     id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
@@ -26,7 +26,7 @@ class ArtistCommunity(Base):
 
 
 class CommunityMember(Base):
-    """Membres de la communauté de l'artiste"""
+    """Membres de la communauté du créateur de contenu"""
     __tablename__ = "community_members"
 
     id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
@@ -34,13 +34,40 @@ class CommunityMember(Base):
     user_id = Column(String(36), ForeignKey("users.id"), nullable=False, index=True)
     role = Column(String(30), default="member") # member | moderator | top_fan | ambassador
     status = Column(String(30), default="active") # active | warned | suspended
+    can_moderate_lives = Column(Boolean, default=True) # Autorise les modérateurs de communauté à modérer aussi les lives
     warning_count = Column(Integer, default=0)
     moderation_note = Column(String(255), nullable=True)
     joined_at = Column(DateTime, default=datetime.utcnow)
 
 
+class CommunityMessage(Base):
+    """Messages échangés dans le salon communautaire d'un créateur de contenu"""
+    __tablename__ = "community_messages"
+
+    id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    community_id = Column(String(36), ForeignKey("artist_communities.id"), nullable=False, index=True)
+    user_id = Column(String(36), ForeignKey("users.id"), nullable=False, index=True)
+    content = Column(Text, nullable=False)
+    is_deleted = Column(Boolean, default=False)
+    deleted_by_id = Column(String(36), ForeignKey("users.id"), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class CommunityModerationLog(Base):
+    """Journal d'audit des actions de modération effectuées par le créateur de contenu ou ses modérateurs"""
+    __tablename__ = "community_moderation_logs"
+
+    id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    community_id = Column(String(36), ForeignKey("artist_communities.id"), nullable=False, index=True)
+    actor_user_id = Column(String(36), ForeignKey("users.id"), nullable=False)
+    target_user_id = Column(String(36), ForeignKey("users.id"), nullable=True)
+    action = Column(String(40), nullable=False) # warn | suspend | reinstate | delete_message | promote_mod | revoke_mod
+    reason = Column(String(255), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
 class CommunityAnnouncement(Base):
-    """Annonces et messages épinglés par l'artiste pour ses membres"""
+    """Annonces et messages épinglés par le créateur de contenu pour ses membres"""
     __tablename__ = "community_announcements"
 
     id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
@@ -53,7 +80,7 @@ class CommunityAnnouncement(Base):
 
 
 class CommunityPoll(Base):
-    """Sondages interactifs créés par l'artiste pour recueillir l'avis de ses fans"""
+    """Sondages interactifs créés par le créateur de contenu pour recueillir l'avis de ses fans"""
     __tablename__ = "community_polls"
 
     id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))

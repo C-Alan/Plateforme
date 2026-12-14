@@ -6,6 +6,7 @@ import {
 import { 
   apiGetConversations, apiGetConversationMessages, apiSendDirectMessage 
 } from '../../api';
+import { useVoiceRecorder } from '../shared/useVoiceRecorder';
 
 export default function ArtistVipInbox() {
   const [conversations, setConversations] = useState([]);
@@ -14,10 +15,16 @@ export default function ArtistVipInbox() {
   const [textInput, setTextInput] = useState('');
   const [loading, setLoading] = useState(true);
 
-  // Voice note simulator
-  const [isRecordingVoice, setIsRecordingVoice] = useState(false);
-  const [recordDuration, setRecordDuration] = useState(0);
-  const [playingAudioId, setPlayingAudioId] = useState(null);
+  // Enregistrement vocal réel (MediaRecorder)
+  const {
+    isRecording: isRecordingVoice,
+    duration: recordDuration,
+    playingId: playingAudioId,
+    startRecording: startVoiceRecording,
+    cancelRecording: cancelVoiceRecording,
+    stopAndGetAudioDataUrl,
+    togglePlayback: toggleVoicePlayback,
+  } = useVoiceRecorder();
 
   const messagesEndRef = useRef(null);
 
@@ -58,19 +65,6 @@ export default function ArtistVipInbox() {
     return () => clearInterval(interval);
   }, [selectedConvo?.id]);
 
-  // Recording timer
-  useEffect(() => {
-    let timer;
-    if (isRecordingVoice) {
-      timer = setInterval(() => {
-        setRecordDuration(prev => prev + 1);
-      }, 1000);
-    } else {
-      setRecordDuration(0);
-    }
-    return () => clearInterval(timer);
-  }, [isRecordingVoice]);
-
   const handleSendMessage = async (e) => {
     if (e) e.preventDefault();
     if (!textInput.trim() || !selectedConvo) return;
@@ -78,7 +72,7 @@ export default function ArtistVipInbox() {
     try {
       const sent = await apiSendDirectMessage(selectedConvo.fan_id, {
         content: textInput.trim(),
-        is_voice_note: false
+        message_type: 'text'
       });
       setTextInput('');
       setMessages(prev => [...prev, sent]);
@@ -90,13 +84,17 @@ export default function ArtistVipInbox() {
 
   const handleSendVoiceNote = async () => {
     if (!selectedConvo) return;
-    setIsRecordingVoice(false);
+    const { dataUrl, durationSeconds } = await stopAndGetAudioDataUrl();
+    if (!dataUrl) {
+      alert("Aucun son capturé ou fichier audio trop volumineux.");
+      return;
+    }
     try {
       const sent = await apiSendDirectMessage(selectedConvo.fan_id, {
-        content: `Note vocale artiste (${recordDuration || 6}s)`,
-        is_voice_note: true,
-        voice_url: "https://assets.cdar.ci/audio/voice-sample-artist.mp3",
-        duration_seconds: recordDuration || 6
+        content: `Note vocale créateur de contenu (${durationSeconds}s)`,
+        message_type: 'voice_note',
+        media_url: dataUrl,
+        duration_seconds: durationSeconds
       });
       setMessages(prev => [...prev, sent]);
       messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -107,15 +105,6 @@ export default function ArtistVipInbox() {
 
   const handleQuickResponse = (text) => {
     setTextInput(text);
-  };
-
-  const toggleAudio = (msgId) => {
-    if (playingAudioId === msgId) {
-      setPlayingAudioId(null);
-    } else {
-      setPlayingAudioId(msgId);
-      setTimeout(() => setPlayingAudioId(null), 6000);
-    }
   };
 
   return (
@@ -251,7 +240,7 @@ export default function ArtistVipInbox() {
                 </div>
               </div>
 
-              {/* Raccourcis de réponses rapides Artiste */}
+              {/* Raccourcis de réponses rapides Créateur de Contenu */}
               <div className="px-4 py-2 border-b border-white/5 bg-black/30 flex gap-2 overflow-x-auto no-scrollbar">
                 {[
                   "Merci pour la force infinie ! 🔥",
@@ -278,7 +267,8 @@ export default function ArtistVipInbox() {
                   </div>
                 ) : (
                   messages.map((msg) => {
-                    const isArtist = msg.author_role === 'artist';
+                    const isArtist = (msg.sender_role || msg.author_role) === 'artist';
+                    const isVoice = msg.message_type === 'voice_note' || msg.is_voice_note;
 
                     return (
                       <div
@@ -295,14 +285,14 @@ export default function ArtistVipInbox() {
                           <span className={`text-[10px] font-black uppercase tracking-wider block ${
                             isArtist ? 'text-amber-200' : 'text-purple-300'
                           }`}>
-                            {isArtist ? "Vous (Artiste)" : selectedConvo.fan_name}
+                            {isArtist ? "Vous (Créateur de Contenu)" : selectedConvo.fan_name}
                           </span>
 
                           {/* Rendu Note Vocale */}
-                          {msg.is_voice_note ? (
+                          {isVoice ? (
                             <div className="flex items-center gap-3 py-1">
                               <button
-                                onClick={() => toggleAudio(msg.id)}
+                                onClick={() => toggleVoicePlayback(msg.id, msg.media_url)}
                                 className="w-8 h-8 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center transition-transform active:scale-95 flex-shrink-0"
                               >
                                 {playingAudioId === msg.id ? (
@@ -314,15 +304,15 @@ export default function ArtistVipInbox() {
 
                               <div className="flex-1 space-y-1">
                                 <div className="flex items-center gap-1 h-3">
-                                  <span className="w-1 bg-white/80 rounded-full h-full animate-pulse"></span>
+                                  <span className={`w-1 bg-white/80 rounded-full h-full ${playingAudioId === msg.id ? 'animate-pulse' : ''}`}></span>
                                   <span className="w-1 bg-white/60 rounded-full h-2/3"></span>
                                   <span className="w-1 bg-white/90 rounded-full h-5/6"></span>
                                   <span className="w-1 bg-white/50 rounded-full h-1/2"></span>
                                   <span className="w-1 bg-white/70 rounded-full h-3/4"></span>
-                                  <span className="w-1 bg-white/85 rounded-full h-full animate-pulse"></span>
+                                  <span className={`w-1 bg-white/85 rounded-full h-full ${playingAudioId === msg.id ? 'animate-pulse' : ''}`}></span>
                                 </div>
                                 <span className="text-[9px] opacity-80 font-mono">
-                                  {msg.duration_seconds || 5}s • Note vocale
+                                  {msg.content || 'Note vocale'}
                                 </span>
                               </div>
                             </div>
@@ -358,7 +348,7 @@ export default function ArtistVipInbox() {
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
-                        onClick={() => setIsRecordingVoice(false)}
+                        onClick={cancelVoiceRecording}
                         className="px-2.5 py-1 text-[11px] text-gray-400 hover:text-white"
                       >
                         Annuler
@@ -384,7 +374,7 @@ export default function ArtistVipInbox() {
 
                     <button
                       type="button"
-                      onClick={() => setIsRecordingVoice(true)}
+                      onClick={startVoiceRecording}
                       className="p-2.5 rounded-xl bg-white/5 border border-white/10 text-gray-300 hover:text-rose-400 hover:border-rose-500/40 transition-all"
                       title="Enregistrer une note vocale"
                     >

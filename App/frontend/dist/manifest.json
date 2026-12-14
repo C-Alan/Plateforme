@@ -1,0 +1,30 @@
+{
+  "short_name": "CDAR",
+  "name": "CDAR — Plateforme Créateurs de Contenu & Fans",
+  "description": "La scène créative africaine : musiques, vidéos, lives exclusifs et communauté créateurs & fans.",
+  "icons": [
+    {
+      "src": "/android-chrome-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/android-chrome-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ],
+  "start_url": "/",
+  "scope": "/",
+  "background_color": "#0B0B12",
+  "theme_color": "#FF5E00",
+  "display": "standalone",
+  "orientation": "portrait-primary"
+}

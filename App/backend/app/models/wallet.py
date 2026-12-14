@@ -1,4 +1,4 @@
-from sqlalchemy import Column, String, Float, DateTime, Enum, ForeignKey
+from sqlalchemy import Column, String, Float, DateTime, Enum, ForeignKey, Text
 from datetime import datetime
 import enum
 import uuid
@@ -34,6 +34,9 @@ class PayoutRequest(Base):
     operator = Column(String(50), nullable=False)  # orange_money, mtn_momo, wave, bank_transfer
     destination_number = Column(String(50), nullable=False)
     status = Column(Enum(PayoutStatus), default=PayoutStatus.PENDING)
+    admin_note = Column(Text, nullable=True)
+    reviewed_by_admin_id = Column(String(36), nullable=True)
+    reviewed_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
     processed_at = Column(DateTime, nullable=True)
 

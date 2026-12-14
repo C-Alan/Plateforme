@@ -9,3 +9,14 @@ ReactDOM.createRoot(document.getElementById('root')).render(
   </React.StrictMode>,
 )
 
+// Enregistrement du Service Worker pour le support PWA (production uniquement)
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker
+      .register('/sw.js')
+      .catch((err) => {
+        console.warn('[PWA] Échec enregistrement Service Worker:', err);
+      });
+  });
+}
+

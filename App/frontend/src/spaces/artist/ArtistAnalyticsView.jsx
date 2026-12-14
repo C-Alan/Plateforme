@@ -3,15 +3,18 @@ import {
   BarChart3, TrendingUp, Users, Heart, Radio, Music, Video, Camera,
   Sparkles, Award, Trophy, Eye, MessageCircle, Share2, Smartphone,
   Calendar, ArrowUpRight, CheckCircle2, ShieldCheck, Zap, RefreshCw,
-  Flame, Globe, CreditCard, ChevronRight, MessageSquare, Play, HelpCircle
+  Flame, Globe, CreditCard, ChevronRight, MessageSquare, Play, HelpCircle, X
 } from 'lucide-react';
 import { apiGetArtistAnalytics } from '../../api';
+import PostCommentsSection from '../shared/PostCommentsSection';
 
 export default function ArtistAnalyticsView({ currentUser }) {
   const [loading, setLoading] = useState(true);
   const [period, setPeriod] = useState('30d'); // '7d' | '30d' | '90d' | 'all'
   const [graphMetric, setGraphMetric] = useState('interactions'); // 'interactions' | 'views' | 'fans'
   const [analytics, setAnalytics] = useState(null);
+  const [selectedCommentPost, setSelectedCommentPost] = useState(null);
+  const [commentCounts, setCommentCounts] = useState({});
 
   const fetchAnalytics = async () => {
     setLoading(true);
@@ -29,113 +32,57 @@ export default function ArtistAnalyticsView({ currentUser }) {
     fetchAnalytics();
   }, []);
 
-  const artistName = currentUser?.stage_name || currentUser?.display_name || "l'Artiste";
+  const artistName = currentUser?.stage_name || currentUser?.display_name || "le Créateur de Contenu";
 
-  // Données par défaut ou issues de l'API
+  // Données réelles issues de l'API (0 / vide par défaut)
   const activities = analytics?.activities || {
-    total_posts: 12,
-    posts_music: 5,
-    posts_video: 3,
-    posts_photo: 3,
-    posts_podcast: 1,
-    posts_free: 4,
-    posts_vip: 6,
-    posts_ppv: 2,
-    total_lives: 3,
-    total_live_spectators: 3850,
-    community_members: 14,
-    announcements_count: 5,
-    polls_count: 3,
-    ppv_sales_count: 28,
-    ppv_revenue_cfa: 28000,
-    tips_received_count: 19,
-    tips_total_cfa: 95000
+    total_posts: 0,
+    posts_music: 0,
+    posts_video: 0,
+    posts_photo: 0,
+    posts_podcast: 0,
+    posts_free: 0,
+    posts_vip: 0,
+    posts_ppv: 0,
+    total_lives: 0,
+    total_live_spectators: 0,
+    community_members: 0,
+    announcements_count: 0,
+    polls_count: 0,
+    ppv_sales_count: 0,
+    ppv_revenue_cfa: 0,
+    tips_received_count: 0,
+    tips_total_cfa: 0
   };
 
   const engagement = analytics?.engagement_metrics || {
-    global_rate: 88.4,
-    total_views: 18450,
-    total_likes: 5720,
-    total_comments: 1475,
-    total_shares: 738,
-    vip_messages_response_rate: 96.0,
-    retention_rate: 92.4,
-    active_vip_fans: 3,
-    simple_tier_count: 1,
-    vip_tier_count: 1,
-    super_fan_tier_count: 1
+    global_rate: 0,
+    total_views: 0,
+    total_likes: 0,
+    total_comments: 0,
+    total_shares: 0,
+    vip_messages_response_rate: 0,
+    retention_rate: 0,
+    active_vip_fans: 0,
+    simple_tier_count: 0,
+    vip_tier_count: 0,
+    super_fan_tier_count: 0
   };
 
-  const formatPerformance = analytics?.format_performance || [
-    { format: "Lives & Concerts Virtuels", icon: "Radio", count: activities.total_lives, engagement_rate: 96.5, avg_interactions: 520, trend: "+12.4%", color: "rose" },
-    { format: "Morceaux & Musique Audio", icon: "Music", count: activities.posts_music, engagement_rate: 94.2, avg_interactions: 385, trend: "+8.7%", color: "amber" },
-    { format: "Vidéos & Clips Exclusifs", icon: "Video", count: activities.posts_video, engagement_rate: 91.8, avg_interactions: 335, trend: "+6.3%", color: "purple" },
-    { format: "Publications Communauté & Sondages", icon: "Users", count: activities.announcements_count + activities.polls_count, engagement_rate: 88.5, avg_interactions: 220, trend: "+15.1%", color: "emerald" },
-    { format: "Photos & Galeries de Scène", icon: "Camera", count: activities.posts_photo, engagement_rate: 78.4, avg_interactions: 165, trend: "+3.2%", color: "blue" },
-  ];
-
-  const topPosts = analytics?.top_posts || [
-    { id: '1', title: 'Grand Concert Live Acoustique', content_type: 'video', visibility: 'subscribers', views: 4200, likes: 1180, comments: 290, engagement_rate: 95.8, created_at: 'Hier' },
-    { id: '2', title: 'Nouveau Single Exclusif (Master)', content_type: 'music', visibility: 'ppv', views: 3600, likes: 980, comments: 240, engagement_rate: 93.4, created_at: 'Il y a 3j' },
-    { id: '3', title: 'Freestyle Studio Privé', content_type: 'music', visibility: 'subscribers', views: 2800, likes: 820, comments: 195, engagement_rate: 89.2, created_at: 'Il y a 5j' },
-    { id: '4', title: 'Séance Shooting Nouvel Album', content_type: 'photo', visibility: 'free', views: 2450, likes: 650, comments: 130, engagement_rate: 82.5, created_at: 'Il y a 1 sem.' },
-  ];
-
-  const topFans = analytics?.top_fans || [
-    { id: '1', name: 'Amadou Diallo', country: 'CI', tier_label: 'Super Fan (Palier 3)', badge: '👑 Top Contributeur', total_tips_cfa: 35000, reactions_count: 84, avatar_url: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=100' },
-    { id: '2', name: 'Aïcha Koné', country: 'SN', tier_label: 'Fan VIP (Palier 2)', badge: '🔥 Fan Assidue', total_tips_cfa: 20000, reactions_count: 72, avatar_url: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100' },
-    { id: '3', name: 'Koffi Serge', country: 'CI', tier_label: 'Fan VIP (Palier 2)', badge: '⚡ Super Supporter', total_tips_cfa: 15000, reactions_count: 58, avatar_url: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=100' },
-    { id: '4', name: "Fatou N'diaye", country: 'ML', tier_label: 'Fan Actif (Palier 1)', badge: '⭐ Fan Régulier', total_tips_cfa: 7500, reactions_count: 43, avatar_url: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=100' },
-  ];
-
-  const geoDistribution = analytics?.geographic_distribution || [
-    { country: "Côte d'Ivoire", code: "CI", percentage: 58.4, fans_count: 10775 },
-    { country: "Sénégal", code: "SN", percentage: 18.2, fans_count: 3358 },
-    { country: "Cameroun", code: "CM", percentage: 9.5, fans_count: 1753 },
-    { country: "Mali", code: "ML", percentage: 7.1, fans_count: 1310 },
-    { country: "Diaspora & France", code: "FR", percentage: 6.8, fans_count: 1254 }
-  ];
-
-  const trendSeries = analytics?.trend_series || [
-    { day: "Lun", views: 1850, reactions: 590, new_fans: 2, revenue_cfa: 22200 },
-    { day: "Mar", views: 2100, reactions: 670, new_fans: 1, revenue_cfa: 25200 },
-    { day: "Mer", views: 2450, reactions: 780, new_fans: 3, revenue_cfa: 29400 },
-    { day: "Jeu", views: 2600, reactions: 830, new_fans: 2, revenue_cfa: 31200 },
-    { day: "Ven", views: 3400, reactions: 1090, new_fans: 4, revenue_cfa: 40800 },
-    { day: "Sam", views: 4200, reactions: 1340, new_fans: 6, revenue_cfa: 50400 },
-    { day: "Dim", views: 3800, reactions: 1210, new_fans: 4, revenue_cfa: 45600 }
-  ];
-
-  const smartInsights = analytics?.smart_insights || [
-    {
-      id: 1,
-      type: "opportunity",
-      title: "Pic d'engagement en fin de semaine",
-      description: "Vos fans sont 45% plus actifs les vendredis et samedis soirs entre 19h et 22h. Programmez vos sorties audio et directs lives sur ce créneau.",
-      impact: "+35% de réactions"
-    },
-    {
-      id: 2,
-      type: "retention",
-      title: "Fidélité exceptionnelle des Abonnés VIP",
-      description: "Votre taux de rétention de 92.4% prouve la valeur de vos contenus exclusifs. Pensez à récompenser vos Super Fans avec un message audio personnalisé.",
-      impact: "+18% de pourboires"
-    },
-    {
-      id: 3,
-      type: "format",
-      title: "La vidéo et le live génèrent le meilleur partage",
-      description: "Vos clips et sessions lives convertissent 2.8x plus de fans gratuits en abonnés payants que les simples images.",
-      impact: "+24% de conversion"
-    }
-  ];
+  const formatPerformance = analytics?.format_performance || [];
+  const topPosts = analytics?.top_posts || [];
+  const topFans = analytics?.top_fans || [];
+  const geoDistribution = analytics?.geographic_distribution || [];
+  const trendSeries = analytics?.trend_series || [];
+  const smartInsights = analytics?.smart_insights || [];
 
   // Déterminer la valeur max pour la mise à l'échelle du graphique
   const maxGraphValue = Math.max(
+    1,
     ...trendSeries.map((item) => {
-      if (graphMetric === 'interactions') return item.reactions;
-      if (graphMetric === 'views') return item.views;
-      return item.new_fans * 100;
+      if (graphMetric === 'interactions') return item.reactions || 0;
+      if (graphMetric === 'views') return item.views || 0;
+      return (item.new_fans || 0) * 100;
     })
   );
 
@@ -345,9 +292,9 @@ export default function ArtistAnalyticsView({ currentUser }) {
                   {/* Tooltip Valeur */}
                   <div className="opacity-0 group-hover:opacity-100 transition-opacity bg-black/90 border border-white/20 text-white text-[10px] font-black px-2 py-0.5 rounded-md shadow-lg pointer-events-none whitespace-nowrap mb-1">
                     {graphMetric === 'interactions'
-                      ? `${item.reactions} réactions`
+                      ? `${item.reactions} réactions (${item.likes || 0}❤️ · ${item.comments || 0}💬)`
                       : graphMetric === 'views'
-                      ? `${item.views} vues`
+                      ? `${item.views} publications`
                       : `+${item.new_fans} fans`}
                   </div>
 
@@ -583,7 +530,8 @@ export default function ArtistAnalyticsView({ currentUser }) {
                 <th className="pb-3">Format</th>
                 <th className="pb-3">Visibilité</th>
                 <th className="pb-3 text-right">Vues / Écoutes</th>
-                <th className="pb-3 text-right">Cœurs</th>
+                <th className="pb-3 text-right">Likes ❤️</th>
+                <th className="pb-3 text-right">Commentaires</th>
                 <th className="pb-3 text-right">Engagement</th>
                 <th className="pb-3 pr-2 text-right">Date</th>
               </tr>
@@ -616,7 +564,18 @@ export default function ArtistAnalyticsView({ currentUser }) {
                     {post.views.toLocaleString('fr-FR')}
                   </td>
                   <td className="py-3 text-right font-mono font-bold text-pink-400">
-                    {post.likes.toLocaleString('fr-FR')}
+                    {(post.likes || 0).toLocaleString('fr-FR')}
+                  </td>
+                  <td className="py-3 text-right">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedCommentPost(post)}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/35 text-amber-300 font-mono font-bold text-[11px] transition-colors"
+                      title="Voir et répondre aux commentaires des fans"
+                    >
+                      <MessageCircle className="w-3 h-3" />
+                      <span>{(commentCounts[post.id] ?? post.comments ?? 0).toLocaleString('fr-FR')}</span>
+                    </button>
                   </td>
                   <td className="py-3 text-right font-black text-emerald-400">
                     {post.engagement_rate}%
@@ -659,6 +618,46 @@ export default function ArtistAnalyticsView({ currentUser }) {
           ))}
         </div>
       </div>
+
+      {/* Modale commentaires & réponses Créateur de Contenu */}
+      {selectedCommentPost && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-in fade-in duration-200"
+          onClick={() => setSelectedCommentPost(null)}
+        >
+          <div
+            className="w-full max-w-lg rounded-3xl overflow-hidden bg-[#12121E] border border-white/15 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="p-4 flex items-center justify-between border-b border-white/10">
+              <div className="min-w-0 pr-3">
+                <span className="text-[10px] font-black uppercase tracking-wider text-amber-400 block">
+                  Commentaires des Fans
+                </span>
+                <h3 className="text-sm font-black text-white truncate">
+                  {selectedCommentPost.title}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedCommentPost(null)}
+                className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white flex-shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <PostCommentsSection
+              postId={selectedCommentPost.id}
+              postArtistId={currentUser?.id}
+              currentUser={currentUser}
+              onCountChange={(count) =>
+                setCommentCounts((prev) => ({ ...prev, [selectedCommentPost.id]: count }))
+              }
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

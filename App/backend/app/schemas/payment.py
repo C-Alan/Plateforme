@@ -2,6 +2,7 @@ from pydantic import BaseModel, ConfigDict
 from typing import Optional
 from datetime import datetime
 from app.models.transaction import TransactionType, PaymentMethod, TransactionStatus
+from app.models.subscription import BillingPeriod
 
 
 class PaymentRequest(BaseModel):
@@ -10,6 +11,7 @@ class PaymentRequest(BaseModel):
     payment_method: PaymentMethod
     amount_cfa: float
     meta_id: Optional[str] = None  # post_id si PPV, ou tier (simple/vip/super_fan) si abonnement
+    billing_period: Optional[BillingPeriod] = BillingPeriod.MONTHLY
     phone_number: Optional[str] = None
     simulation_mode: str = "instant_success"
 

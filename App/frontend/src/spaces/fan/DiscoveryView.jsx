@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { apiGetActiveLives, apiGetArtists } from '../../api';
 import ArtistProfileFanView from './ArtistProfileFanView';
+import VerifiedBadge, { isArtistVerified } from '../shared/VerifiedBadge';
 
 export default function DiscoveryView({
   posts = [],
@@ -17,9 +18,19 @@ export default function DiscoveryView({
   onGoToFeedWithCategory,
   onGoToRanking,
   onViewArtistProfile,
-  currentFan
+  currentFan,
+  externalSearchQuery,
+  onSearchQueryChange,
 }) {
-  const [searchQuery, setSearchQuery] = useState('');
+  const [internalSearchQuery, setInternalSearchQuery] = useState('');
+  const searchQuery = externalSearchQuery !== undefined ? externalSearchQuery : internalSearchQuery;
+  const setSearchQuery = (val) => {
+    if (onSearchQueryChange) {
+      onSearchQueryChange(val);
+    } else {
+      setInternalSearchQuery(val);
+    }
+  };
   const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState('ALL');
   const [expandedCardId, setExpandedCardId] = useState('cat_music'); // Par défaut la 1ère ouverte ou null
@@ -29,10 +40,10 @@ export default function DiscoveryView({
   const [apiArtists, setApiArtists] = useState([]);
   const [loadingArtists, setLoadingArtists] = useState(false);
 
-  // Artiste sélectionné pour la modale d'aperçu rapide
+  // Créateur de Contenu sélectionné pour la modale d'aperçu rapide
   const [selectedArtistModal, setSelectedArtistModal] = useState(null);
 
-  // Charger les données de découverte (Lives actifs et Artistes)
+  // Charger les données de découverte (Lives actifs et Créateurs de Contenu)
   useEffect(() => {
     const loadData = async () => {
       setLoadingLives(true);
@@ -91,7 +102,7 @@ export default function DiscoveryView({
       badge: activeLives.length > 0 ? 'EN DIRECT 🔴' : 'STREAMING 🔴',
       icon: Radio,
       image: 'https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=1200',
-      description: 'Vivez l\'intensité des performances en direct : concerts intimistes, sessions de composition interactive, chat en direct avec les artistes et replays garantis 48h.',
+      description: 'Vivez l\'intensité des performances en direct : concerts intimistes, sessions de composition interactive, chat en direct avec les créateurs de contenu et replays garantis 48h.',
       isLiveCategory: true,
     },
     {
@@ -103,7 +114,7 @@ export default function DiscoveryView({
       badge: 'VOCAL VIP',
       icon: Volume2,
       image: 'https://images.unsplash.com/photo-1590602847861-f357a9332bbc?w=1200',
-      description: 'Notes vocales privées enregistrées par les artistes à la volée, réflexions personnelles, anecdotes de tournées et discussions audio exclusives.',
+      description: 'Notes vocales privées enregistrées par les créateurs de contenu à la volée, réflexions personnelles, anecdotes de tournées et discussions audio exclusives.',
       filterFn: (p) => p.content_type?.toLowerCase() === 'podcast',
     },
     {
@@ -120,102 +131,20 @@ export default function DiscoveryView({
     }
   ], [activeLives]);
 
-  // Liste enrichie des Artistes pour la section "Specialist" (Plateforme_Search_2.png)
+  // Liste réelle des Créateurs de Contenu vérifiés retournés par l'API backend
   const specialists = useMemo(() => {
-    // Profils de base correspondant fidèlement à la section Specialist de Plateforme_Search_2.png
-    const defaultSpecialists = [
-      {
-        id: 'spec_didib',
-        artist_id: '73d85f29-42b1-49de-bce4-6a911195ccc1',
-        stage_name: 'Didi B',
-        category: 'Rap Ivoire',
-        portrait_url: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=800',
-        kyc_status: 'verified',
-        post_count: 4,
-        min_tier_price_cfa: 5000,
-        bio: 'Pionnier du Rap Ivoire : exclusivités de l\'album "Before History", sessions studio et coulisses de loges.'
-      },
-      {
-        id: 'spec_josey',
-        artist_id: '83e95f29-42b1-49de-bce4-6a911195ccc2',
-        stage_name: 'Josey',
-        category: 'Afro-Soul',
-        portrait_url: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=800',
-        kyc_status: 'verified',
-        post_count: 2,
-        min_tier_price_cfa: 10000,
-        bio: 'Voix d\'or de la musique ivoirienne : sessions acoustiques, secrets vocaux et titres inédits.'
-      },
-      {
-        id: 'spec_annerenner',
-        artist_id: 'spec_anne',
-        stage_name: 'Anne Renner',
-        category: 'Pop & R&B Urbain',
-        portrait_url: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=800',
-        kyc_status: 'verified',
-        post_count: 6,
-        min_tier_price_cfa: 5000,
-        bio: 'Compositrice et interprète : morceaux acoustiques et captations visuelles intimistes.'
-      },
-      {
-        id: 'spec_bettymoser',
-        artist_id: 'spec_betty',
-        stage_name: 'Betty Moser',
-        category: 'Acoustique & Neo-Soul',
-        portrait_url: 'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?w=800',
-        kyc_status: 'verified',
-        post_count: 3,
-        min_tier_price_cfa: 7500,
-        bio: 'Arrangements acoustiques en studio, harmonies vocales et créations exclusives.'
-      },
-      {
-        id: 'spec_uzow',
-        artist_id: 'spec_uzo',
-        stage_name: 'Uzo Williams',
-        category: 'Afrobeat & Danse',
-        portrait_url: 'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=800',
-        kyc_status: 'verified',
-        post_count: 5,
-        min_tier_price_cfa: 5000,
-        bio: 'Énergie scénique, chorégraphies inédites et coulisses de tournées panafricaines.'
-      }
-    ];
-
-    // Fusion avec les artistes retournés par l'API backend
-    const merged = [...defaultSpecialists];
-    apiArtists.forEach(art => {
-      const existingIdx = merged.findIndex(s =>
-        (s.artist_id && s.artist_id === art.id) ||
-        s.stage_name.toLowerCase() === (art.stage_name || '').toLowerCase()
-      );
-
-      if (existingIdx >= 0) {
-        merged[existingIdx] = {
-          ...merged[existingIdx],
-          artist_id: art.id,
-          stage_name: art.stage_name || merged[existingIdx].stage_name,
-          category: art.category || merged[existingIdx].category,
-          bio: art.bio || merged[existingIdx].bio,
-          post_count: art.post_count ?? merged[existingIdx].post_count,
-          min_tier_price_cfa: art.min_tier_price_cfa ?? merged[existingIdx].min_tier_price_cfa,
-          kyc_status: art.kyc_status || merged[existingIdx].kyc_status,
-        };
-      } else {
-        merged.push({
-          id: `spec_${art.id}`,
-          artist_id: art.id,
-          stage_name: art.stage_name || 'Artiste Certifié',
-          category: art.category || 'Musique',
-          portrait_url: art.avatar_url || 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=800',
-          kyc_status: art.kyc_status || 'verified',
-          post_count: art.post_count || 1,
-          min_tier_price_cfa: art.min_tier_price_cfa || 5000,
-          bio: art.bio || 'Créateur certifié de la plateforme CDAR.',
-        });
-      }
-    });
-
-    return merged;
+    return (apiArtists || []).map(art => ({
+      id: `spec_${art.id}`,
+      artist_id: art.id,
+      stage_name: art.stage_name || 'Créateur de Contenu Certifié',
+      category: art.category || 'Musique',
+      portrait_url: art.avatar_url || 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=800',
+      kyc_status: art.kyc_status,
+      is_verified: Boolean(art.is_verified || art.kyc_status === 'verified'),
+      post_count: art.post_count || 0,
+      min_tier_price_cfa: art.min_tier_price_cfa || 5000,
+      bio: art.bio || 'Créateur certifié de la plateforme CDAR.',
+    }));
   }, [apiArtists]);
 
   // Filtrage des spécialistes par recherche
@@ -290,7 +219,7 @@ export default function DiscoveryView({
           </span>
         </div>
 
-        {/* ACCÈS DIRECT AU CLASSEMENT OFFICIEL DES ARTISTES */}
+        {/* ACCÈS DIRECT AU CLASSEMENT OFFICIEL DES CRÉATEURS DE CONTENU */}
         {onGoToRanking && (
           <button
             onClick={onGoToRanking}
@@ -303,7 +232,7 @@ export default function DiscoveryView({
               </div>
               <div>
                 <div className="flex items-center gap-1.5">
-                  <span className="text-xs font-black text-slate-900 dark:text-white">Classement Officiel des Artistes</span>
+                  <span className="text-xs font-black text-slate-900 dark:text-white">Classement Officiel des Créateurs de Contenu</span>
                   <span className="text-[9px] font-black px-2 py-0.5 rounded-full bg-yellow-500/20 text-yellow-500 dark:text-yellow-400">
                     TOP 2026
                   </span>
@@ -534,8 +463,10 @@ export default function DiscoveryView({
                                         <h4 className="text-xs font-bold text-white truncate">
                                           {live.title}
                                         </h4>
-                                        <p className="text-[10px] text-gray-400 truncate">
-                                          {live.artist_name || 'Artiste Certifié'} • {live.current_viewers || 1} spectateur(s)
+                                        <p className="text-[10px] text-gray-400 truncate flex items-center gap-1">
+                                          <span className="truncate">{live.artist_name || 'Créateur de Contenu Certifié'}</span>
+                                          <VerifiedBadge verified={live.artist_verified} size="xs" />
+                                          <span>• {live.current_viewers || 1} spectateur(s)</span>
                                         </p>
                                       </div>
                                       <button
@@ -584,7 +515,7 @@ export default function DiscoveryView({
                                       const isFree = post.visibility === 'free';
                                       const isPPV = post.visibility === 'ppv';
                                       const isVIP = post.visibility === 'subscribers';
-                                      const canView = post.can_view !== false;
+                                      const canView = post.is_locked !== undefined ? !post.is_locked : post.can_view !== false;
 
                                       return (
                                         <div
@@ -616,8 +547,9 @@ export default function DiscoveryView({
                                               </h4>
                                               <div className="flex items-center gap-1.5 text-[10px] text-gray-400">
                                                 <span className="font-semibold text-gray-300 truncate">
-                                                  {post.artist_name || 'Artiste CDAR'}
+                                                  {post.artist_name || 'Créateur de Contenu CDAR'}
                                                 </span>
+                                                <VerifiedBadge verified={post.artist_verified} size="xs" />
                                                 <span>•</span>
                                                 <span className={`font-mono uppercase font-bold ${isFree ? 'text-emerald-400' : isPPV ? 'text-amber-400' : 'text-purple-400'
                                                   }`}>
@@ -711,7 +643,7 @@ export default function DiscoveryView({
           )}
         </div>
 
-        {/* 3. SECTION SPÉCIALISTES & DÉCOUVERTE D'ARTISTES (PLATEFORME_SEARCH_2.PNG) */}
+        {/* 3. SECTION SPÉCIALISTES & DÉCOUVERTE DE CRÉATEURS DE CONTENU (PLATEFORME_SEARCH_2.PNG) */}
         <div className="pt-6 sm:pt-8 space-y-3.5">
           {/* Header de la section "Specialist" (Style exact de Plateforme_Search_2.png) */}
           <div className="flex items-center justify-between px-1">
@@ -733,7 +665,7 @@ export default function DiscoveryView({
           <div className="flex gap-3.5 overflow-x-auto no-scrollbar py-2 -mx-1 px-1 snap-x scroll-smooth">
             {filteredSpecialists.length === 0 ? (
               <div className="py-6 text-center text-xs text-gray-400 w-full">
-                Aucun artiste ne correspond à votre recherche "{searchQuery}".
+                Aucun créateur de contenu ne correspond à votre recherche "{searchQuery}".
               </div>
             ) : (
               filteredSpecialists.map((specialist) => (
@@ -758,17 +690,21 @@ export default function DiscoveryView({
                   <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-transparent"></div>
 
                   {/* Badge KYC si vérifié */}
-                  {specialist.kyc_status === 'verified' && (
-                    <div className="absolute top-2.5 right-2.5 bg-black/40 backdrop-blur-md rounded-full p-1 border border-white/20">
-                      <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+                  {isArtistVerified(specialist) && (
+                    <div className="absolute top-2.5 right-2.5 bg-[#120A20]/75 backdrop-blur-md rounded-full px-2 py-0.5 border border-amber-400/45 flex items-center gap-1 shadow-md">
+                      <VerifiedBadge verified size="xs" />
+                      <span className="text-[9px] font-black text-amber-200 uppercase">Certifié</span>
                     </div>
                   )}
 
                   {/* Typographie en bas de la carte (Identique à "Anne Renner", "Betty Moser", "Uzo W") */}
                   <div className="absolute bottom-3.5 left-3.5 right-3.5 space-y-0.5">
-                    <h4 className="font-bold text-sm sm:text-base text-white tracking-tight leading-tight line-clamp-1 drop-shadow-md">
-                      {specialist.stage_name}
-                    </h4>
+                    <div className="flex items-center gap-1 min-w-0">
+                      <h4 className="font-bold text-sm sm:text-base text-white tracking-tight leading-tight line-clamp-1 drop-shadow-md">
+                        {specialist.stage_name}
+                      </h4>
+                      <VerifiedBadge artist={specialist} size="sm" />
+                    </div>
                     <p className="text-[10px] sm:text-[11px] font-semibold text-amber-300/90 tracking-wide line-clamp-1 drop-shadow">
                       {specialist.category}
                     </p>
@@ -787,7 +723,7 @@ export default function DiscoveryView({
 
           <div className="flex items-center gap-2 text-gray-500">
             <span className="text-[11px] font-bold font-mono">
-              {filteredCategories.length} CATÉGORIES • {filteredSpecialists.length} ARTISTES
+              {filteredCategories.length} CATÉGORIES • {filteredSpecialists.length} CRÉATEURS DE CONTENU
             </span>
             <Menu className="w-4 h-4 text-slate-700 dark:text-gray-300" />
           </div>
@@ -795,7 +731,7 @@ export default function DiscoveryView({
 
       </div>
 
-      {/* VUE DE PROFIL ARTISTE STRICTEMENT CONFORME À PLATEFORME_VIEW_ARTIST_FAN_0.PNG */}
+      {/* VUE DE PROFIL CRÉATEUR DE CONTENU STRICTEMENT CONFORME À PLATEFORME_VIEW_ARTIST_FAN_0.PNG */}
       {selectedArtistModal && (
         <div className="fixed inset-0 z-50 overflow-y-auto bg-black/80 backdrop-blur-md p-2 sm:p-4 animate-in fade-in duration-200">
           <ArtistProfileFanView

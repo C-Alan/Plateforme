@@ -1,26 +1,26 @@
-# 🌟 CDAR — Plateforme des Artistes & Créateurs d'Afrique
+# CDAR — Plateforme des Créateurs de Contenu d'Afrique
 
-Plateforme complète de contenus exclusifs, streaming et monétisation directe pour les artistes et créateurs africains avec système de paiement et retrait Mobile Money (Orange Money, Wave, MTN, Moov).
+Plateforme complète de contenus exclusifs, streaming et monétisation directe pour les créateurs de contenu africains avec système de paiement et retrait Mobile Money (Orange Money, Wave, MTN, Moov).
 
-> 📖 **Consultez le document détaillé complet :** [`PROJET_DESCRIPTIF.md`](./PROJET_DESCRIPTIF.md) pour une analyse exhaustive de chaque espace, fonctionnalité, modèle de données et architecture.
+> 📖 **Consultez la documentation complète :** [`PROJET_DESCRIPTIF.md`](./PROJET_DESCRIPTIF.md) (architecture et espaces) ainsi que [`REGLES_DE_GESTION.md`](./REGLES_DE_GESTION.md) (référentiel complet des règles de gestion Fan, Créateur de Contenu et Admin).
 
 ---
 
-## 🔐 Accès Sécurisé aux Espaces par Rôles
+## Accès Sécurisé aux Espaces par Rôles
 
 L'accès à chaque espace est strictement conditionné par l'authentification et le **rôle utilisateur** :
 
 | Rôle | Utilisateur Démo | Mot de passe | Espace Accessible | Fonctionnalités Clés |
 | :--- | :--- | :--- | :--- | :--- |
-| **Fan Libre** | `fan.abidjan@gmail.com` | `Password123!` | **Espace Fan** | Découverte des artistes, aperçus, cadenas sur exclusivités, souscription par Mobile Money fictif, envoi de pourboires (Tips), lecteur audio/vidéo immersif, paramétrage du profil personnel. |
-| **Fan VIP (Déjà Abonné)** | `fan.vip@gmail.com` | `Password123!` | **Espace Fan** | Médias exclusifs déverrouillés à 100% avec watermark anti-piratage personnalisé, consultation des échéances dans *Mes Abonnements*, messagerie privée VIP avec l'artiste. |
-| **Artiste Vérifié** | `didib@rapivoire.ci` | `Password123!` | **Studio Artiste** | Portefeuille en direct (solde retirable 80%), demande de retrait Mobile Money dès 5 000 F, publication multimédia (audio, vidéo, photo), gestion des 3 tarifs d'abonnement, studio de live streaming, configuration du profil et compte MoMo officiel. |
-| **Artiste en Attente KYC** | `josey@music.ci` | `Password123!` | **Studio Artiste (Bridé)** | Bandeau d'attente KYC (publication en attente d'approbation administrative). |
-| **Super Administrateur** | `admin@cdar.ci` | `Password123!` | **Console Admin** | Validation KYC des artistes en 1 clic, vérification des contenus sensibles (+18 ans / floutage), régie des directs (surveillance et alertes chat), suivi des revenus par artiste avec export CSV, classement officiel multi-critères, profil admin. |
+| **Fan Libre** | `fan.abidjan@gmail.com` | `Password123!` | **Espace Fan** | Découverte des créateurs de contenu, aperçus, cadenas sur exclusivités, souscription par Mobile Money fictif, envoi de pourboires (Tips), lecteur audio/vidéo immersif, paramétrage du profil personnel. |
+| **Fan VIP (Déjà Abonné)** | `fan.vip@gmail.com` | `Password123!` | **Espace Fan** | Médias exclusifs déverrouillés à 100% avec watermark anti-piratage personnalisé, consultation des échéances dans *Mes Abonnements*, messagerie privée VIP avec le créateur de contenu. |
+| **Créateur de Contenu Vérifié** | `didib@rapivoire.ci` | `Password123!` | **Studio Créateur de Contenu** | Portefeuille en direct (solde retirable 80%), demande de retrait Mobile Money dès 5 000 F, publication multimédia (audio, vidéo, photo), gestion des 3 tarifs d'abonnement, studio de live streaming, configuration du profil et compte MoMo officiel. |
+| **Créateur de Contenu en Attente KYC** | `josey@music.ci` | `Password123!` | **Studio Créateur de Contenu (Bridé)** | Bandeau d'attente KYC (publication en attente d'approbation administrative). |
+| **Super Administrateur** | `admin@cdar.ci` | `Password123!` | **Console Admin** | Validation KYC des créateurs de contenu en 1 clic, vérification des contenus sensibles (+18 ans / floutage), régie des directs (surveillance et alertes chat), suivi des revenus par créateur de contenu avec export CSV, classement officiel multi-critères, profil admin. |
 
 ---
 
-## 📂 Architecture Modulaire
+## Architecture Modulaire
 
 ```text
 App/
@@ -55,15 +55,19 @@ App/
 
 ---
 
-## 🚀 Guide de Démarrage en 2 Terminaux
+## Guide de Démarrage en 2 Terminaux
 
 ### Terminal 1 : Lancer l'API Backend
-```powershell
+###By pass
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+```powershell   
 cd c:\Users\LOU\Documents\CDAR\Plateforme\App\backend
-.\.venv\Scripts\Activate.ps1
+.\env\Scripts\Activate.ps1
 python run.py
 ```
 * API & Documentation interactive Swagger : **http://localhost:8000/docs**
+
+
 
 ### Terminal 2 : Lancer le Frontend React
 ```powershell
@@ -74,7 +78,7 @@ npm run dev
 
 ---
 
-## 🧪 Tests Automatisés
+## Tests Automatisés
 
 - **Backend (Pytest)** :
 ```powershell
@@ -85,4 +89,4 @@ cd App/backend
 - **Frontend (Vite Production Build)** :
 ```powershell
 npm run build --prefix App/frontend
-```
+

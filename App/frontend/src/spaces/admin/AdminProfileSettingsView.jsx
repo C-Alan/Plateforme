@@ -339,7 +339,7 @@ export default function AdminProfileSettingsView({ currentUser, onUpdateCurrentU
             <label className="flex items-center justify-between p-3 rounded-2xl bg-slate-50 dark:bg-[#0E0E16] border border-slate-200 dark:border-white/5 cursor-pointer">
               <div>
                 <span className="text-xs font-bold text-slate-900 dark:text-white">Notification d'Ouverture de Live Stream</span>
-                <p className="text-[11px] text-gray-500 dark:text-gray-400">Surveillance immédiate dès le démarrage d'un direct par un artiste</p>
+                <p className="text-[11px] text-gray-500 dark:text-gray-400">Surveillance immédiate dès le démarrage d'un direct par un créateur de contenu</p>
               </div>
               <input
                 type="checkbox"
@@ -352,7 +352,7 @@ export default function AdminProfileSettingsView({ currentUser, onUpdateCurrentU
             <label className="flex items-center justify-between p-3 rounded-2xl bg-slate-50 dark:bg-[#0E0E16] border border-slate-200 dark:border-white/5 cursor-pointer">
               <div>
                 <span className="text-xs font-bold text-slate-900 dark:text-white">Nouvelles Candidatures Créateurs KYC</span>
-                <p className="text-[11px] text-gray-500 dark:text-gray-400">Avertissement lors de la soumission d'un nouveau dossier d'artiste</p>
+                <p className="text-[11px] text-gray-500 dark:text-gray-400">Avertissement lors de la soumission d'un nouveau dossier de créateur de contenu</p>
               </div>
               <input
                 type="checkbox"

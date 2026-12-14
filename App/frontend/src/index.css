@@ -6,9 +6,11 @@
   body {
     @apply bg-[#0B0B12] text-gray-100 min-h-screen selection:bg-[#FF5E00] selection:text-white transition-colors duration-300;
     background-image: 
-      radial-gradient(circle at 15% 10%, rgba(255, 94, 0, 0.12) 0%, transparent 40%),
-      radial-gradient(circle at 85% 20%, rgba(139, 92, 246, 0.10) 0%, transparent 40%),
-      radial-gradient(circle at 50% 70%, rgba(255, 184, 0, 0.08) 0%, transparent 50%);
+      linear-gradient(rgba(11, 11, 18, 0.72), rgba(11, 11, 18, 0.78)),
+      url('./assets/platform-bg.jpeg');
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
     background-attachment: fixed;
   }
 }
@@ -17,12 +19,15 @@
    MODE CLAIR / LIGHT THEME STYLES (COMPLET & HARMONISÉ)
    ==================================================== */
 body.light-theme {
-  background-color: #F8FAFC !important;
+  background-color: #FFF8F2 !important;
   color: #0F172A !important;
   background-image: 
-    radial-gradient(circle at 15% 10%, rgba(255, 94, 0, 0.07) 0%, transparent 45%),
-    radial-gradient(circle at 85% 20%, rgba(139, 92, 246, 0.05) 0%, transparent 45%),
-    radial-gradient(circle at 50% 70%, rgba(255, 184, 0, 0.06) 0%, transparent 50%) !important;
+    linear-gradient(rgba(255, 248, 242, 0.78), rgba(248, 250, 252, 0.84)),
+    url('./assets/platform-bg.jpeg') !important;
+  background-size: cover !important;
+  background-position: center !important;
+  background-repeat: no-repeat !important;
+  background-attachment: fixed !important;
 }
 
 /* En-tête / Header Navbar en mode clair */
@@ -266,4 +271,21 @@ body.light-theme .from-\[\#0F1E28\] .text-white {
   background: linear-gradient(90deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.2) 50%, rgba(255, 255, 255, 0) 100%);
   background-size: 200% 100%;
   animation: shimmer 3s infinite;
+}
+
+/* ====================================================
+   PROTECTION ANTI-CAPTURE (UNIQUEMENT QUAND CONNECTÉ)
+   ==================================================== */
+body.cdar-capture-protected video,
+body.cdar-capture-protected audio {
+  -webkit-user-drag: none;
+  user-drag: none;
+  -webkit-touch-callout: none;
+}
+
+@media print {
+  body.cdar-capture-protected #root {
+    display: none !important;
+    visibility: hidden !important;
+  }
 }

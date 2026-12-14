@@ -1,0 +1,46 @@
+# ============================================
+# Variables d'environnement (NE JAMAIS COMMITER)
+# ============================================
+.env
+.env.*
+!.env.example
+*.local
+
+# ============================================
+# Environnements virtuels Python
+# ============================================
+env/
+.venv/
+venv/
+
+# ============================================
+# Clés & secrets (GCP, certificats...)
+# ============================================
+*.pem
+*.key
+*.p12
+fluent-drummer-*.json
+*-bd539235d79f.json
+
+# ============================================
+# Fichiers temporaires MS Office
+# ============================================
+~$*.docx
+~$*.doc
+~$*.xlsx
+~$*.pptx
+
+# ============================================
+# Fichiers parasites / artefacts locaux
+# ============================================
+backend/=
+*.log
+.DS_Store
+Thumbs.db
+
+# Contient des identifiants reels (VPS, admin, cles API) : ne jamais commiter.
+DEPLOYMENT.md
+
+# Genere a chaque deploiement (scripts/write_release.py)
+backend/app/release.json
+frontend/release.json

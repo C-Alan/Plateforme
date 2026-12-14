@@ -24,6 +24,7 @@ export default function GuestPortal({ onLoginSuccess, posts = [] }) {
   const [showForm, setShowForm] = useState(false);   // Toggle entre vue épurée Plateforme_Login_0 et formulaire interactif
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+  const [sessionLimitReached, setSessionLimitReached] = useState(false);
 
   // Form states communs & Fan
   const [loginInput, setLoginInput] = useState('');
@@ -33,7 +34,7 @@ export default function GuestPortal({ onLoginSuccess, posts = [] }) {
   const [phone, setPhone] = useState('');
   const [country, setCountry] = useState('CI');
 
-  // Form states complets Artiste
+  // Form states complets Créateur de Contenu
   const [stageName, setStageName] = useState('');
   const [artistRealName, setArtistRealName] = useState('');
   const [artistEmail, setArtistEmail] = useState('');
@@ -44,7 +45,7 @@ export default function GuestPortal({ onLoginSuccess, posts = [] }) {
   const [momoNumber, setMomoNumber] = useState('');
   const [idType, setIdType] = useState('cni'); // 'cni' | 'passeport' | 'permis' | 'carte_consulaire'
 
-  // Photos & Justificatifs Légaux Artiste
+  // Photos & Justificatifs Légaux Créateur de Contenu
   const [artistPhoto, setArtistPhoto] = useState(null); // DataURL
   const [idCardRecto, setIdCardRecto] = useState(null); // DataURL
   const [idCardVerso, setIdCardVerso] = useState(null); // DataURL
@@ -127,15 +128,19 @@ export default function GuestPortal({ onLoginSuccess, posts = [] }) {
     return () => clearInterval(timer);
   }, [categorySlides.length]);
 
-  const handleCustomLogin = async (e) => {
-    e.preventDefault();
+  const handleCustomLogin = async (e, replaceOldest = false) => {
+    if (e) e.preventDefault();
     setLoading(true);
     setError(null);
+    setSessionLimitReached(false);
     try {
-      const res = await apiLogin(loginInput, password);
+      const res = await apiLogin(loginInput, password, replaceOldest);
       localStorage.setItem('cdar_token', res.access_token);
       onLoginSuccess(res);
     } catch (err) {
+      if (err.status === 409) {
+        setSessionLimitReached(true);
+      }
       setError(err.message || "Identifiants incorrects. Veuillez vérifier vos informations.");
     } finally {
       setLoading(false);
@@ -169,12 +174,12 @@ export default function GuestPortal({ onLoginSuccess, posts = [] }) {
     setError(null);
     try {
       if (!stageName.trim()) {
-        setError("Le nom de scène de l'artiste est obligatoire.");
+        setError("Le nom de scène du créateur de contenu est obligatoire.");
         setLoading(false);
         return;
       }
       if (!artistEmail.trim()) {
-        setError("L'adresse email officielle de l'artiste est obligatoire.");
+        setError("L'adresse email officielle du créateur de contenu est obligatoire.");
         setLoading(false);
         return;
       }
@@ -189,7 +194,7 @@ export default function GuestPortal({ onLoginSuccess, posts = [] }) {
         return;
       }
       if (!artistPhoto) {
-        setError("La photo de profil de l'artiste est obligatoire pour son dossier d'inscription.");
+        setError("La photo de profil du créateur de contenu est obligatoire pour son dossier d'inscription.");
         setLoading(false);
         return;
       }
@@ -229,7 +234,7 @@ export default function GuestPortal({ onLoginSuccess, posts = [] }) {
       localStorage.setItem('cdar_token', res.access_token);
       onLoginSuccess(res);
     } catch (err) {
-      setError(err.message || "Erreur lors de l'inscription Artiste");
+      setError(err.message || "Erreur lors de l'inscription Créateur de Contenu");
     } finally {
       setLoading(false);
     }
@@ -326,7 +331,7 @@ export default function GuestPortal({ onLoginSuccess, posts = [] }) {
                   LOGIN
                 </button>
 
-                {/* LIEN "Register Now!" & Inscription Artiste Directe */}
+                {/* LIEN "Register Now!" & Inscription Créateur de Contenu Directe */}
                 <div className="flex flex-col sm:flex-row items-center justify-center gap-2 pt-1">
                   <button
                     type="button"
@@ -348,7 +353,7 @@ export default function GuestPortal({ onLoginSuccess, posts = [] }) {
                     className="text-xs font-black text-[#FF5500] hover:text-orange-700 transition-colors flex items-center gap-1"
                   >
                     <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-                    <span>Créer Compte Artiste Certifié</span>
+                    <span>Créer Compte Créateur de Contenu Certifié</span>
                   </button>
                 </div>
 
@@ -397,7 +402,7 @@ export default function GuestPortal({ onLoginSuccess, posts = [] }) {
                       }`}
                     >
                       <Sparkles className="w-3 h-3 text-amber-500" />
-                      <span>Inscription Artiste</span>
+                      <span>Inscription Créateur de Contenu</span>
                     </button>
                   </div>
 
@@ -412,8 +417,18 @@ export default function GuestPortal({ onLoginSuccess, posts = [] }) {
                 </div>
 
                 {error && (
-                  <div className="p-2.5 bg-rose-50 border border-rose-200 text-rose-600 text-xs rounded-xl font-semibold">
-                    {error}
+                  <div className="p-2.5 bg-rose-50 border border-rose-200 text-rose-600 text-xs rounded-xl font-semibold space-y-2">
+                    <p>{error}</p>
+                    {sessionLimitReached && authMode === 'login' && (
+                      <button
+                        type="button"
+                        disabled={loading}
+                        onClick={() => handleCustomLogin(null, true)}
+                        className="w-full py-2 px-3 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-black text-[11px] transition-colors"
+                      >
+                        Déconnecter la session la plus ancienne et me connecter
+                      </button>
+                    )}
                   </div>
                 )}
 
@@ -424,7 +439,7 @@ export default function GuestPortal({ onLoginSuccess, posts = [] }) {
                       <label className="block text-[11px] font-bold text-gray-600 mb-1">Email ou Numéro Mobile</label>
                       <input
                         type="text"
-                        placeholder="contact@artiste.ci ou +225 07..."
+                        placeholder="contact@createur.ci ou +225 07..."
                         value={loginInput}
                         onChange={(e) => setLoginInput(e.target.value)}
                         className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3.5 py-2.5 text-slate-900 text-xs focus:outline-none focus:border-[#FF5500] transition-all"
@@ -461,7 +476,7 @@ export default function GuestPortal({ onLoginSuccess, posts = [] }) {
                       <label className="block text-[11px] font-bold text-gray-600 mb-0.5">Nom ou Pseudo Fan</label>
                       <input
                         type="text"
-                        placeholder="Ex : Amina S."
+                        placeholder="Votre nom ou pseudo"
                         value={displayName}
                         onChange={(e) => setDisplayName(e.target.value)}
                         className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-slate-900 text-xs focus:outline-none focus:border-[#FF5500]"
@@ -509,7 +524,7 @@ export default function GuestPortal({ onLoginSuccess, posts = [] }) {
                   </form>
                 )}
 
-                {/* Formulaire Inscription Artiste Complet */}
+                {/* Formulaire Inscription Créateur de Contenu Complet */}
                 {authMode === 'register_artist' && (
                   <form onSubmit={handleRegisterArtist} className="space-y-3.5 max-h-[70vh] overflow-y-auto pr-1 text-left">
                     {/* Notice Dossier KYC */}
@@ -517,7 +532,7 @@ export default function GuestPortal({ onLoginSuccess, posts = [] }) {
                       <ShieldCheck className="w-5 h-5 text-[#FF5500] flex-shrink-0 mt-0.5" />
                       <div>
                         <h4 className="text-xs font-black text-slate-900 uppercase tracking-wider">
-                          Dossier Officiel d'Inscription Artiste
+                          Dossier Officiel d'Inscription Créateur de Contenu
                         </h4>
                         <p className="text-[11px] text-gray-600 mt-0.5 leading-relaxed">
                           Renseignez vos coordonnées complètes et vos pièces justificatives pour instruction administrative et activation des versements Mobile Money (80% net).
@@ -539,7 +554,7 @@ export default function GuestPortal({ onLoginSuccess, posts = [] }) {
                           </label>
                           <input
                             type="text"
-                            placeholder="Ex : Didi B, Josey, Fally..."
+                            placeholder="Votre nom de scène"
                             value={stageName}
                             onChange={(e) => setStageName(e.target.value)}
                             className="w-full bg-white border border-gray-200 rounded-xl px-3 py-2 text-slate-900 text-xs font-semibold focus:outline-none focus:border-[#FF5500]"
@@ -615,7 +630,7 @@ export default function GuestPortal({ onLoginSuccess, posts = [] }) {
                           </label>
                           <input
                             type="email"
-                            placeholder="artiste.officiel@gmail.com"
+                            placeholder="createur.officiel@gmail.com"
                             value={artistEmail}
                             onChange={(e) => setArtistEmail(e.target.value)}
                             className="w-full bg-white border border-gray-200 rounded-xl px-3 py-2 text-slate-900 text-xs font-semibold focus:outline-none focus:border-[#FF5500]"
@@ -640,7 +655,7 @@ export default function GuestPortal({ onLoginSuccess, posts = [] }) {
 
                       <div>
                         <label className="block text-[11px] font-bold text-gray-700 mb-1">
-                          Mot de Passe de Connexion Artiste (min 6 caractères) *
+                          Mot de Passe de Connexion Créateur de Contenu (min 6 caractères) *
                         </label>
                         <input
                           type="password"
@@ -658,7 +673,7 @@ export default function GuestPortal({ onLoginSuccess, posts = [] }) {
                       <div className="flex items-center justify-between">
                         <span className="text-[11px] font-black text-orange-800 uppercase tracking-wider flex items-center gap-1.5">
                           <Camera className="w-3.5 h-3.5 text-[#FF5500]" />
-                          <span>3. Photo de Profil de l'Artiste *</span>
+                          <span>3. Photo de Profil du Créateur de Contenu *</span>
                         </span>
                         <span className="text-[10px] font-bold text-orange-700 bg-orange-100 px-2 py-0.5 rounded-full">
                           OBLIGATOIRE
@@ -680,7 +695,7 @@ export default function GuestPortal({ onLoginSuccess, posts = [] }) {
                         {artistPhoto ? (
                           <img
                             src={artistPhoto}
-                            alt="Aperçu artiste"
+                            alt="Aperçu créateur de contenu"
                             className="w-14 h-14 rounded-xl object-cover border-2 border-[#FF5500] shadow-sm flex-shrink-0"
                           />
                         ) : (
@@ -861,7 +876,7 @@ export default function GuestPortal({ onLoginSuccess, posts = [] }) {
                       ) : (
                         <>
                           <Sparkles className="w-4 h-4" />
-                          <span>Déposer mon Dossier & Créer Compte Artiste</span>
+                          <span>Déposer mon Dossier & Créer Compte Créateur de Contenu</span>
                         </>
                       )}
                     </button>

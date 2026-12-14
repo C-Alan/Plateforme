@@ -31,7 +31,7 @@ def get_user_conversations(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    """Lister les conversations actives de l'utilisateur (Artiste ou Fan)"""
+    """Lister les conversations actives de l'utilisateur (Créateur de Contenu ou Fan)"""
     if current_user.role == UserRole.ARTIST:
         convs = db.query(Conversation).filter(
             Conversation.artist_id == current_user.id
@@ -47,7 +47,8 @@ def get_user_conversations(
             id=c.id,
             reference=c.reference or f"CONV-{c.id[:8]}",
             artist_id=c.artist_id,
-            artist_name=c.artist.stage_name if c.artist else "Artiste",
+            artist_name=c.artist.stage_name if c.artist else "Créateur de Contenu",
+            artist_verified=bool(c.artist and c.artist.is_verified),
             fan_id=c.fan_id,
             fan_name=c.fan.display_name if c.fan else "Fan VIP",
             last_message_text=c.last_message_text or "Conversation ouverte",
@@ -69,7 +70,7 @@ def check_messaging_eligibility(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    """Vérifier si le fan a le droit d'envoyer des messages privés à cet artiste"""
+    """Vérifier si le fan a le droit d'envoyer des messages privés à ce créateur de contenu"""
     if current_user.role == UserRole.ARTIST and current_user.id == artist_id:
         return {"can_message": True, "tier": "artist", "is_vip": True}
 
@@ -141,8 +142,8 @@ def send_direct_message(
 ):
     """
     Envoyer un message privé (texte ou note vocale).
-    - Si l'expéditeur est un fan : contrôle strict d'abonnement VIP avec l'artiste.
-    - Si l'expéditeur est l'artiste : envoi vers le fan ciblé.
+    - Si l'expéditeur est un fan : contrôle strict d'abonnement VIP avec le créateur de contenu.
+    - Si l'expéditeur est le créateur de contenu : envoi vers le fan ciblé.
     """
     if current_user.role == UserRole.ARTIST:
         artist_id = current_user.id
@@ -158,10 +159,10 @@ def send_direct_message(
         if not sub:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="Privilège VIP requis : Vous devez être abonné VIP ou Super Fan pour envoyer des messages privés à cet artiste."
+                detail="Privilège VIP requis : Vous devez être abonné VIP ou Super Fan pour envoyer des messages privés à ce créateur de contenu."
             )
 
-    # Récupérer ou créer la conversation unique entre ce fan et cet artiste
+    # Récupérer ou créer la conversation unique entre ce fan et ce créateur de contenu
     conv = db.query(Conversation).filter(
         Conversation.artist_id == artist_id,
         Conversation.fan_id == fan_id
@@ -179,20 +180,23 @@ def send_direct_message(
         db.commit()
         db.refresh(conv)
 
+    clean_type = "voice_note" if (data.is_voice_note or data.message_type == "voice_note") else data.message_type
+    clean_media_url = data.media_url or data.voice_url
+
     # Création du message
     new_msg = DirectMessage(
         conversation_id=conv.id,
         sender_id=current_user.id,
         sender_role=sender_role,
-        message_type=data.message_type,
+        message_type=clean_type,
         content=data.content,
-        media_url=data.media_url,
+        media_url=clean_media_url,
         is_read=False
     )
     db.add(new_msg)
 
     # Mettre à jour la conversation
-    conv.last_message_text = data.content or ("🎙️ Note vocale" if data.message_type == "voice_note" else "📷 Image")
+    conv.last_message_text = data.content or ("🎙️ Note vocale" if clean_type == "voice_note" else "📷 Image")
     conv.last_message_at = datetime.utcnow()
     if sender_role == "fan":
         conv.unread_artist_count += 1

@@ -5,6 +5,7 @@ import {
   HelpCircle, Globe, Wallet, UploadCloud, CreditCard, Upload
 } from 'lucide-react';
 import { apiUpdateProfile } from '../../api';
+import VerifiedBadge, { isArtistVerified } from '../shared/VerifiedBadge';
 
 export default function ArtistProfileSettingsView({ currentUser, onUpdateCurrentUser }) {
   const [formData, setFormData] = useState({
@@ -165,7 +166,7 @@ export default function ArtistProfileSettingsView({ currentUser, onUpdateCurrent
           <div className="flex items-center space-x-4">
             <div 
               onClick={() => avatarInputRef.current?.click()}
-              title="Cliquer pour changer votre photo de profil artiste"
+              title="Cliquer pour changer votre photo de profil créateur de contenu"
               className="relative group cursor-pointer"
             >
               <img
@@ -183,10 +184,11 @@ export default function ArtistProfileSettingsView({ currentUser, onUpdateCurrent
               </span>
             </div>
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
                 <h2 className="text-xl sm:text-2xl font-black text-white tracking-tight">
                   {formData.stage_name || "Profil Créateur"}
                 </h2>
+                <VerifiedBadge artist={currentUser} size="md" />
                 <button
                   type="button"
                   onClick={() => avatarInputRef.current?.click()}
@@ -195,9 +197,13 @@ export default function ArtistProfileSettingsView({ currentUser, onUpdateCurrent
                   <Camera className="w-3 h-3 text-orange-400" />
                   <span>Changer photo</span>
                 </button>
-                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-orange-500/20 text-orange-300 border border-orange-500/40">
-                  {currentUser?.kyc_status === 'verified' ? '✓ CERTIFIÉ KYC' : '⏳ KYC EN ATTENTE'}
-                </span>
+                {isArtistVerified(currentUser) ? (
+                  <VerifiedBadge verified variant="pill" size="xs" />
+                ) : (
+                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-orange-500/20 text-orange-300 border border-orange-500/40">
+                    ⏳ KYC EN ATTENTE
+                  </span>
+                )}
               </div>
               <p className="text-xs text-gray-400 mt-1">
                 Gérez vos informations publiques, coordonnées de contact et compte Mobile Money pour la rétribution 80%
@@ -232,7 +238,7 @@ export default function ArtistProfileSettingsView({ currentUser, onUpdateCurrent
       {/* Formulaire de Paramétrage */}
       <form onSubmit={handleSubmit} className="space-y-6">
         
-        {/* Section 1 : Informations Publiques Artiste */}
+        {/* Section 1 : Informations Publiques Créateur de Contenu */}
         <div className="bg-white/80 dark:bg-[#151522] border border-slate-200 dark:border-white/10 rounded-3xl p-6 shadow-xl space-y-4">
           <h3 className="text-sm font-black text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-2">
             <User className="w-4 h-4 text-orange-500" />
@@ -249,7 +255,7 @@ export default function ArtistProfileSettingsView({ currentUser, onUpdateCurrent
                 name="stage_name"
                 value={formData.stage_name}
                 onChange={handleChange}
-                placeholder="Ex : Didi B, Josey..."
+                placeholder="Votre nom de scène"
                 className="w-full bg-slate-100 dark:bg-[#0E0E16] border border-slate-200 dark:border-white/10 rounded-2xl px-4 py-3 text-slate-900 dark:text-white text-xs sm:text-sm focus:outline-none focus:border-orange-500 font-bold"
                 required
               />
@@ -264,7 +270,7 @@ export default function ArtistProfileSettingsView({ currentUser, onUpdateCurrent
                 name="display_name"
                 value={formData.display_name}
                 onChange={handleChange}
-                placeholder="Ex : Bassa Zéréhoué"
+                placeholder="Votre nom complet (usage privé)"
                 className="w-full bg-slate-100 dark:bg-[#0E0E16] border border-slate-200 dark:border-white/10 rounded-2xl px-4 py-3 text-slate-900 dark:text-white text-xs sm:text-sm focus:outline-none focus:border-orange-500"
               />
             </div>
@@ -397,7 +403,7 @@ export default function ArtistProfileSettingsView({ currentUser, onUpdateCurrent
                 name="email"
                 value={formData.email}
                 onChange={handleChange}
-                placeholder="contact@didib.ci"
+                placeholder="contact@exemple.com"
                 className="w-full bg-slate-100 dark:bg-[#0E0E16] border border-slate-200 dark:border-white/10 rounded-2xl px-4 py-3 text-slate-900 dark:text-white text-xs sm:text-sm focus:outline-none focus:border-orange-500 font-mono"
                 required
               />

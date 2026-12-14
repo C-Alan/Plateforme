@@ -1,6 +1,7 @@
+import uuid
 import pytest
 from app.database import Base, engine, SessionLocal, ensure_schema_updates
-from app.models.user import User, UserRole
+from app.models.user import User, UserRole, KYCStatus
 from app.models.community import ArtistCommunity, CommunityMember, CommunityAnnouncement, CommunityPoll
 from app.api.community import (
     get_my_artist_community, create_artist_community, update_community_settings,
@@ -8,20 +9,36 @@ from app.api.community import (
     manage_community_member, CommunityCreateRequest, CommunityUpdateRequest,
     AnnouncementCreateRequest, PollCreateRequest, PollVoteRequest, MemberManageRequest
 )
-from app.seed import seed_database_if_empty
+from app.services.auth_service import get_password_hash
 
 
 def test_artist_community_lifecycle():
     Base.metadata.create_all(bind=engine)
     ensure_schema_updates(engine)
     db = SessionLocal()
+    uid = uuid.uuid4().hex[:8]
 
     try:
-        seed_database_if_empty(db)
-
-        # 1. Récupérer un artiste de démo
-        artist_user = db.query(User).filter(User.role == UserRole.ARTIST).first()
-        assert artist_user is not None
+        artist_user = User(
+            email=f"art_comm_{uid}@cdar.ci",
+            hashed_password=get_password_hash("Password123!"),
+            role=UserRole.ARTIST,
+            stage_name=f"Artist {uid}",
+            category="Musique",
+            country="CI",
+            kyc_status=KYCStatus.VERIFIED,
+        )
+        fan_user = User(
+            email=f"fan_comm_{uid}@cdar.ci",
+            hashed_password=get_password_hash("Password123!"),
+            role=UserRole.FAN,
+            display_name=f"Fan {uid}",
+            country="CI",
+        )
+        db.add_all([artist_user, fan_user])
+        db.commit()
+        db.refresh(artist_user)
+        db.refresh(fan_user)
 
         # Nettoyer une éventuelle communauté existante pour le test
         existing_comm = db.query(ArtistCommunity).filter(ArtistCommunity.artist_id == artist_user.id).first()
@@ -70,8 +87,6 @@ def test_artist_community_lifecycle():
         poll_id = poll_res["poll_id"]
 
         # Vote d'un fan
-        fan_user = db.query(User).filter(User.role == UserRole.FAN).first()
-        assert fan_user is not None
         vote_res = vote_on_poll(poll_id=poll_id, data=PollVoteRequest(option_id=1), current_user=fan_user, db=db)
         assert vote_res["success"] is True
         assert vote_res["total_votes"] == 1

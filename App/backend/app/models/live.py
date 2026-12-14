@@ -47,6 +47,10 @@ class LiveStream(Base):
     is_interrupted = Column(Boolean, default=False)
     moderation_warning = Column(String(255), nullable=True)
 
+    # Interactivité avancée en direct
+    slow_mode_seconds = Column(Integer, default=0)
+    pinned_message_text = Column(String(300), nullable=True)
+
     # Relations
     artist = relationship("User", foreign_keys=[artist_id])
     tickets = relationship("LiveTicket", back_populates="live", cascade="all, delete-orphan")
@@ -80,7 +84,62 @@ class LiveChatMessage(Base):
     message = Column(String(500), nullable=False)
     is_tip = Column(Boolean, default=False)
     tip_amount_cfa = Column(Float, default=0.0)
+    is_deleted = Column(Boolean, default=False)
+    deleted_by_id = Column(String(36), ForeignKey("users.id"), nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
 
     live = relationship("LiveStream", back_populates="chat_messages")
+
+
+class LiveModerator(Base):
+    """Modérateurs désignés par un créateur de contenu pour un live spécifique"""
+    __tablename__ = "live_moderators"
+
+    id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    live_id = Column(String(36), ForeignKey("live_streams.id"), nullable=False, index=True)
+    artist_id = Column(String(36), ForeignKey("users.id"), nullable=False, index=True)
+    user_id = Column(String(36), ForeignKey("users.id"), nullable=False, index=True)
+    assigned_by_id = Column(String(36), ForeignKey("users.id"), nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class LiveParticipantSanction(Base):
+    """Sanctions (mute / expulsion) appliquées pendant un live par le créateur de contenu ou ses modérateurs"""
+    __tablename__ = "live_participant_sanctions"
+
+    id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    live_id = Column(String(36), ForeignKey("live_streams.id"), nullable=False, index=True)
+    artist_id = Column(String(36), ForeignKey("users.id"), nullable=False, index=True)
+    target_user_id = Column(String(36), ForeignKey("users.id"), nullable=False, index=True)
+    actor_user_id = Column(String(36), ForeignKey("users.id"), nullable=False)
+    action_type = Column(String(20), nullable=False) # mute | ban
+    reason = Column(String(255), nullable=True)
+    expires_at = Column(DateTime, nullable=True)
+    is_active = Column(Boolean, default=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class LivePoll(Base):
+    """Sondage éclair interactif pendant un live"""
+    __tablename__ = "live_polls"
+
+    id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    live_id = Column(String(36), ForeignKey("live_streams.id"), nullable=False, index=True)
+    artist_id = Column(String(36), ForeignKey("users.id"), nullable=False)
+    question = Column(String(255), nullable=False)
+    options_json = Column(Text, nullable=False)
+    is_active = Column(Boolean, default=True)
+    total_votes = Column(Integer, default=0)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class LivePollVote(Base):
+    """Vote unique d'un utilisateur sur un sondage de live"""
+    __tablename__ = "live_poll_votes"
+
+    id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    poll_id = Column(String(36), ForeignKey("live_polls.id"), nullable=False, index=True)
+    user_id = Column(String(36), ForeignKey("users.id"), nullable=False, index=True)
+    option_id = Column(Integer, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
 

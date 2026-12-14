@@ -7,12 +7,17 @@ from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models.user import User, UserRole
-from app.models.community import ArtistCommunity, CommunityMember, CommunityAnnouncement, CommunityPoll
+from app.models.user import User, UserRole, KYCStatus
+from app.models.community import (
+    ArtistCommunity, CommunityMember, CommunityAnnouncement, CommunityPoll,
+    CommunityMessage, CommunityModerationLog
+)
+from app.models.notification import FanNotification
 from app.models.subscription import UserSubscription, SubscriptionStatus
 from app.api.deps import get_current_user, require_artist, get_current_user_optional
+from app.services.moderation import get_community_actor_role
 
-router = APIRouter(prefix="/community", tags=["Communauté Artiste & Fan Club"])
+router = APIRouter(prefix="/community", tags=["Communauté Créateur de Contenu & Fan Club"])
 
 
 # Schémas Pydantic
@@ -57,9 +62,65 @@ class MemberManageRequest(BaseModel):
     status: Optional[str] = None # active | warned | suspended
     moderation_note: Optional[str] = None
     add_warning: Optional[bool] = False
+    can_moderate_lives: Optional[bool] = None
+
+
+class CommunityMessageCreateRequest(BaseModel):
+    content: str
+
+
+class CommunityModerateMemberRequest(BaseModel):
+    status: Optional[str] = None # active | warned | suspended
+    moderation_note: Optional[str] = None
+    add_warning: Optional[bool] = False
 
 
 # Helper pour formater la communauté
+def _format_community_messages(db: Session, community: ArtistCommunity, limit: int = 80):
+    member_roles = {
+        m.user_id: m.role
+        for m in db.query(CommunityMember).filter(CommunityMember.community_id == community.id).all()
+    }
+    rows = (
+        db.query(CommunityMessage, User)
+        .join(User, CommunityMessage.user_id == User.id)
+        .filter(CommunityMessage.community_id == community.id)
+        .order_by(CommunityMessage.created_at.desc())
+        .limit(limit)
+        .all()
+    )
+    items = []
+    for msg, u in reversed(rows):
+        is_owner = u.id == community.artist_id
+        comm_role = member_roles.get(u.id, "member")
+        if is_owner:
+            user_role = "artist"
+            badge = f"{community.badge_icon or '👑'} Créateur de Contenu"
+        elif comm_role == "moderator":
+            user_role = "moderator"
+            badge = "🛡️ Modérateur"
+        elif comm_role == "top_fan":
+            user_role = "super_fan"
+            badge = "⭐ Top Fan"
+        else:
+            user_role = "fan"
+            badge = "Membre"
+
+        items.append({
+            "id": msg.id,
+            "community_id": msg.community_id,
+            "user_id": u.id,
+            "user_name": u.stage_name or u.display_name or u.email.split("@")[0],
+            "user_role": user_role,
+            "badge": badge,
+            "content": "[Message supprimé par un modérateur]" if msg.is_deleted else msg.content,
+            "is_deleted": bool(msg.is_deleted),
+            "time": msg.created_at.strftime("%H:%M") if msg.created_at else "",
+            "created_at": msg.created_at.isoformat() if msg.created_at else None,
+        })
+    return items
+
+
 def format_community_response(db: Session, community: ArtistCommunity, current_user: Optional[User] = None):
     # Membres
     members_q = db.query(CommunityMember, User).join(User, CommunityMember.user_id == User.id).filter(
@@ -67,7 +128,10 @@ def format_community_response(db: Session, community: ArtistCommunity, current_u
     ).all()
 
     members_list = []
+    my_member = None
     for cm, u in members_q:
+        if current_user and cm.user_id == current_user.id:
+            my_member = cm
         members_list.append({
             "member_id": cm.id,
             "user_id": u.id,
@@ -76,10 +140,15 @@ def format_community_response(db: Session, community: ArtistCommunity, current_u
             "country": u.country,
             "role": cm.role,
             "status": cm.status,
+            "can_moderate_lives": True if cm.can_moderate_lives is None else bool(cm.can_moderate_lives),
             "warning_count": cm.warning_count,
             "moderation_note": cm.moderation_note,
             "joined_at": cm.joined_at.isoformat()
         })
+
+    actor_role = get_community_actor_role(db, community, current_user)
+    is_moderator = actor_role == "moderator"
+    is_owner = actor_role == "owner"
 
     # Annonces
     announcements = db.query(CommunityAnnouncement).filter(
@@ -118,6 +187,35 @@ def format_community_response(db: Session, community: ArtistCommunity, current_u
             "created_at": p.created_at.isoformat()
         })
 
+    # Journal de modération (visible uniquement par le créateur de contenu, ses modérateurs actifs et l'admin)
+    moderation_logs = []
+    if actor_role in ("owner", "moderator", "platform_admin"):
+        logs_rows = (
+            db.query(CommunityModerationLog)
+            .filter(CommunityModerationLog.community_id == community.id)
+            .order_by(CommunityModerationLog.created_at.desc())
+            .limit(40)
+            .all()
+        )
+        user_ids = {l.actor_user_id for l in logs_rows} | {l.target_user_id for l in logs_rows if l.target_user_id}
+        users_map = {
+            u.id: (u.stage_name or u.display_name or u.email.split("@")[0])
+            for u in db.query(User).filter(User.id.in_(user_ids)).all()
+        } if user_ids else {}
+        moderation_logs = [
+            {
+                "id": l.id,
+                "action": l.action,
+                "reason": l.reason,
+                "actor_name": users_map.get(l.actor_user_id, "Modérateur"),
+                "target_name": users_map.get(l.target_user_id, "Membre") if l.target_user_id else None,
+                "created_at": l.created_at.isoformat() if l.created_at else None,
+            }
+            for l in logs_rows
+        ]
+
+    messages_list = _format_community_messages(db, community)
+
     return {
         "has_community": True,
         "community": {
@@ -135,18 +233,25 @@ def format_community_response(db: Session, community: ArtistCommunity, current_u
             "members_count": len(members_list),
             "members": members_list,
             "announcements": announcements_list,
-            "polls": polls_list
+            "polls": polls_list,
+            "messages": messages_list,
+            "moderation_logs": moderation_logs,
+            "is_owner": is_owner,
+            "is_moderator": is_moderator,
+            "my_role": "artist" if is_owner else (my_member.role if my_member else None),
+            "my_status": my_member.status if my_member else None,
+            "my_warning_count": my_member.warning_count if my_member else 0,
         }
     }
 
 
-# 1. Obtenir la communauté de l'artiste connecté
+# 1. Obtenir la communauté du créateur de contenu connecté
 @router.get("/my-community")
 def get_my_artist_community(
     current_artist: User = Depends(require_artist),
     db: Session = Depends(get_db)
 ):
-    """Récupère l'espace communautaire de l'artiste connecté avec membres, annonces et sondages"""
+    """Récupère l'espace communautaire du créateur de contenu connecté avec membres, annonces et sondages"""
     community = db.query(ArtistCommunity).filter(ArtistCommunity.artist_id == current_artist.id).first()
     if not community:
         return {"has_community": False, "community": None}
@@ -154,24 +259,24 @@ def get_my_artist_community(
     return format_community_response(db, community, current_artist)
 
 
-# 2. Créer une nouvelle communauté pour l'artiste
+# 2. Créer une nouvelle communauté pour le créateur de contenu
 @router.post("/create")
 def create_artist_community(
     data: CommunityCreateRequest,
     current_artist: User = Depends(require_artist),
     db: Session = Depends(get_db)
 ):
-    """Création du fan club / communauté officielle par l'artiste"""
+    """Création du fan club / communauté officielle par le créateur de contenu"""
     existing = db.query(ArtistCommunity).filter(ArtistCommunity.artist_id == current_artist.id).first()
     if existing:
         raise HTTPException(status_code=400, detail="Vous possédez déjà une communauté active.")
 
-    artist_name = current_artist.stage_name or "l'artiste"
+    artist_name = current_artist.stage_name or "le créateur de contenu"
     community = ArtistCommunity(
         artist_id=current_artist.id,
         name=data.name,
         slogan=data.slogan or f"Club officiel de {artist_name}",
-        description=data.description or "Espace d'échange exclusif et d'annonces entre l'artiste et ses fans les plus fidèles.",
+        description=data.description or "Espace d'échange exclusif et d'annonces entre le créateur de contenu et ses fans les plus fidèles.",
         rules=data.rules or "1. Respect mutuel et bienveillance obligatoire.\n2. Pas de spam ni de propos diffamatoires.\n3. Soutien actif et valorisation de la culture africaine.",
         badge_icon=data.badge_icon or "👑",
         access_type=data.access_type or "all_fans",
@@ -181,7 +286,7 @@ def create_artist_community(
     db.commit()
     db.refresh(community)
 
-    # Initialiser avec quelques abonnés existants de l'artiste s'il y en a
+    # Initialiser avec quelques abonnés existants du créateur de contenu s'il y en a
     subs = db.query(UserSubscription).filter(
         UserSubscription.artist_id == current_artist.id,
         UserSubscription.status == SubscriptionStatus.ACTIVE
@@ -195,29 +300,6 @@ def create_artist_community(
             status="active"
         )
         db.add(mem)
-
-    # Créer une première annonce de bienvenue par défaut
-    first_ann = CommunityAnnouncement(
-        community_id=community.id,
-        title="🌟 Lancement officiel de notre communauté !",
-        content="Heureux de vous accueillir dans notre espace privilégié. Restez connectés pour les répétitions en coulisses et les sondages des prochains concerts !",
-        is_pinned=True,
-        likes_count=12
-    )
-    db.add(first_ann)
-
-    # Créer un premier sondage d'exemple
-    sample_poll = CommunityPoll(
-        community_id=community.id,
-        question="Quelle ville préférez-vous pour notre prochaine session acoustique VIP ?",
-        options_json=json.dumps([
-            {"id": 1, "text": "🇨🇮 Abidjan (Palais de la Culture)", "votes": 48},
-            {"id": 2, "text": "🇸🇳 Dakar (Monument de la Renaissance)", "votes": 34},
-            {"id": 3, "text": "🇨🇲 Douala (Canal Olympia)", "votes": 21}
-        ]),
-        total_votes=103
-    )
-    db.add(sample_poll)
 
     db.commit()
     return format_community_response(db, community, current_artist)
@@ -256,7 +338,7 @@ def create_announcement(
     current_artist: User = Depends(require_artist),
     db: Session = Depends(get_db)
 ):
-    """Publication d'une annonce épinglée dans la communauté par l'artiste"""
+    """Publication d'une annonce épinglée dans la communauté par le créateur de contenu"""
     community = db.query(ArtistCommunity).filter(ArtistCommunity.artist_id == current_artist.id).first()
     if not community:
         raise HTTPException(status_code=404, detail="Veuillez d'abord créer votre communauté")
@@ -268,6 +350,23 @@ def create_announcement(
         is_pinned=data.is_pinned if data.is_pinned is not None else True
     )
     db.add(ann)
+    members = db.query(CommunityMember).filter(
+        CommunityMember.community_id == community.id,
+        CommunityMember.status != "suspended"
+    ).all()
+    for m in members:
+        if m.user_id != current_artist.id:
+            db.add(
+                FanNotification(
+                    fan_id=m.user_id,
+                    actor_id=current_artist.id,
+                    notif_type="community",
+                    target_id=community.id,
+                    message=f"📢 Annonce dans {community.name} : {data.title}",
+                    preview_text=data.content[:180],
+                    is_read=False,
+                )
+            )
     db.commit()
     return {"success": True, "announcement_id": ann.id}
 
@@ -279,7 +378,7 @@ def delete_announcement(
     current_artist: User = Depends(require_artist),
     db: Session = Depends(get_db)
 ):
-    """Suppression d'une annonce par l'artiste administrateur"""
+    """Suppression d'une annonce par le créateur de contenu administrateur"""
     community = db.query(ArtistCommunity).filter(ArtistCommunity.artist_id == current_artist.id).first()
     if not community:
         raise HTTPException(status_code=404, detail="Communauté introuvable")
@@ -327,7 +426,7 @@ def create_poll(
     return {"success": True, "poll_id": poll.id}
 
 
-# 7. Voter sur un sondage (Fans & Artistes)
+# 7. Voter sur un sondage (Fans & Créateurs de Contenu)
 @router.post("/polls/{poll_id}/vote")
 def vote_on_poll(
     poll_id: str,
@@ -368,7 +467,7 @@ def manage_community_member(
     db: Session = Depends(get_db)
 ):
     """
-    Administration d'un membre par l'artiste :
+    Administration d'un membre par le créateur de contenu :
     - Rôles : member, moderator, top_fan, ambassador
     - Statut : active, warned, suspended
     - Avertissements et notes de modération
@@ -385,14 +484,45 @@ def manage_community_member(
         raise HTTPException(status_code=404, detail="Membre introuvable")
 
     if data.role is not None:
+        if data.role not in ["member", "moderator", "top_fan", "ambassador"]:
+            raise HTTPException(status_code=400, detail="Rôle communautaire invalide")
+        old_role = member.role
         member.role = data.role
+        if data.role == "moderator" and member.can_moderate_lives is None:
+            member.can_moderate_lives = True
+        if old_role != data.role:
+            db.add(CommunityModerationLog(
+                community_id=community.id,
+                actor_user_id=current_artist.id,
+                target_user_id=member.user_id,
+                action="promote_mod" if data.role == "moderator" else ("revoke_mod" if old_role == "moderator" else f"role_{data.role}"),
+                reason=data.moderation_note
+            ))
+
+    if data.can_moderate_lives is not None:
+        member.can_moderate_lives = bool(data.can_moderate_lives)
+
     if data.status is not None:
         member.status = data.status
+        db.add(CommunityModerationLog(
+            community_id=community.id,
+            actor_user_id=current_artist.id,
+            target_user_id=member.user_id,
+            action="suspend" if data.status == "suspended" else ("reinstate" if data.status == "active" else data.status),
+            reason=data.moderation_note
+        ))
     if data.moderation_note is not None:
         member.moderation_note = data.moderation_note
     if data.add_warning:
         member.warning_count = (member.warning_count or 0) + 1
         member.status = "warned"
+        db.add(CommunityModerationLog(
+            community_id=community.id,
+            actor_user_id=current_artist.id,
+            target_user_id=member.user_id,
+            action="warn",
+            reason=data.moderation_note or "Avertissement émis par le créateur de contenu"
+        ))
 
     db.commit()
     db.refresh(member)
@@ -401,8 +531,223 @@ def manage_community_member(
         "member_id": member.id,
         "new_role": member.role,
         "new_status": member.status,
+        "can_moderate_lives": True if member.can_moderate_lives is None else bool(member.can_moderate_lives),
         "warning_count": member.warning_count
     }
+
+
+# 8b. Modérer un membre (Créateur de Contenu OU Modérateur désigné de la communauté)
+@router.put("/{community_id}/members/{member_id}/moderate")
+def moderate_community_member(
+    community_id: str,
+    member_id: str,
+    data: CommunityModerateMemberRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """Permet à un modérateur désigné (ou au créateur de contenu) d'avertir, suspendre ou réintégrer un membre"""
+    community = db.query(ArtistCommunity).filter(ArtistCommunity.id == community_id).first()
+    if not community:
+        raise HTTPException(status_code=404, detail="Communauté introuvable")
+
+    actor_role = get_community_actor_role(db, community, current_user)
+    if actor_role not in ("owner", "moderator", "platform_admin"):
+        raise HTTPException(status_code=403, detail="Réservé au créateur de contenu ou aux modérateurs de cette communauté")
+
+    member = db.query(CommunityMember).filter(
+        CommunityMember.id == member_id,
+        CommunityMember.community_id == community.id
+    ).first()
+    if not member:
+        raise HTTPException(status_code=404, detail="Membre introuvable")
+
+    if member.user_id == community.artist_id:
+        raise HTTPException(status_code=403, detail="Impossible de sanctionner le créateur de contenu propriétaire")
+
+    if actor_role == "moderator" and member.role == "moderator":
+        raise HTTPException(status_code=403, detail="Un modérateur ne peut pas sanctionner un autre modérateur")
+
+    if data.status is not None:
+        if data.status not in ["active", "warned", "suspended"]:
+            raise HTTPException(status_code=400, detail="Statut invalide")
+        member.status = data.status
+        db.add(CommunityModerationLog(
+            community_id=community.id,
+            actor_user_id=current_user.id,
+            target_user_id=member.user_id,
+            action="suspend" if data.status == "suspended" else ("reinstate" if data.status == "active" else data.status),
+            reason=data.moderation_note
+        ))
+
+    if data.moderation_note is not None:
+        member.moderation_note = data.moderation_note
+
+    if data.add_warning:
+        member.warning_count = (member.warning_count or 0) + 1
+        if member.status != "suspended":
+            member.status = "warned"
+        db.add(CommunityModerationLog(
+            community_id=community.id,
+            actor_user_id=current_user.id,
+            target_user_id=member.user_id,
+            action="warn",
+            reason=data.moderation_note or "Avertissement de modération"
+        ))
+
+    db.commit()
+    db.refresh(member)
+    return {
+        "success": True,
+        "member_id": member.id,
+        "new_status": member.status,
+        "warning_count": member.warning_count
+    }
+
+
+# 8c. Discussion communautaire persistée & modération des messages
+@router.get("/{community_id}/messages")
+def get_community_messages(
+    community_id: str,
+    current_user: Optional[User] = Depends(get_current_user_optional),
+    db: Session = Depends(get_db)
+):
+    community = db.query(ArtistCommunity).filter(ArtistCommunity.id == community_id).first()
+    if not community:
+        raise HTTPException(status_code=404, detail="Communauté introuvable")
+    return _format_community_messages(db, community)
+
+
+@router.post("/{community_id}/messages")
+def send_community_message(
+    community_id: str,
+    data: CommunityMessageCreateRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    community = db.query(ArtistCommunity).filter(ArtistCommunity.id == community_id).first()
+    if not community or not community.is_active:
+        raise HTTPException(status_code=404, detail="Communauté introuvable ou désactivée")
+
+    content = (data.content or "").strip()
+    if not content:
+        raise HTTPException(status_code=400, detail="Le message ne peut pas être vide")
+
+    if current_user.id != community.artist_id:
+        member = db.query(CommunityMember).filter(
+            CommunityMember.community_id == community.id,
+            CommunityMember.user_id == current_user.id
+        ).first()
+        if member and member.status == "suspended":
+            raise HTTPException(status_code=403, detail="Vous êtes suspendu de cette communauté et ne pouvez plus publier.")
+        if not member:
+            if community.access_type == "vip_only":
+                sub = db.query(UserSubscription).filter(
+                    UserSubscription.fan_id == current_user.id,
+                    UserSubscription.artist_id == community.artist_id,
+                    UserSubscription.status == SubscriptionStatus.ACTIVE
+                ).first()
+                if not sub:
+                    raise HTTPException(status_code=403, detail="Cette communauté est réservée aux abonnés VIP.")
+            member = CommunityMember(
+                community_id=community.id,
+                user_id=current_user.id,
+                role="member",
+                status="active"
+            )
+            db.add(member)
+            db.commit()
+
+    msg = CommunityMessage(
+        community_id=community.id,
+        user_id=current_user.id,
+        content=content[:1000]
+    )
+    db.add(msg)
+    db.commit()
+    db.refresh(msg)
+    return _format_community_messages(db, community)[-1]
+
+
+@router.delete("/{community_id}/messages/{message_id}")
+def delete_community_message(
+    community_id: str,
+    message_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    community = db.query(ArtistCommunity).filter(ArtistCommunity.id == community_id).first()
+    if not community:
+        raise HTTPException(status_code=404, detail="Communauté introuvable")
+
+    actor_role = get_community_actor_role(db, community, current_user)
+    if actor_role not in ("owner", "moderator", "platform_admin"):
+        raise HTTPException(status_code=403, detail="Réservé au créateur de contenu ou aux modérateurs de cette communauté")
+
+    msg = db.query(CommunityMessage).filter(
+        CommunityMessage.id == message_id,
+        CommunityMessage.community_id == community.id
+    ).first()
+    if not msg:
+        raise HTTPException(status_code=404, detail="Message introuvable")
+
+    if actor_role == "moderator" and msg.user_id == community.artist_id:
+        raise HTTPException(status_code=403, detail="Un modérateur ne peut pas supprimer un message du créateur de contenu")
+
+    msg.is_deleted = True
+    msg.deleted_by_id = current_user.id
+    db.add(CommunityModerationLog(
+        community_id=community.id,
+        actor_user_id=current_user.id,
+        target_user_id=msg.user_id,
+        action="delete_message",
+        reason="Message supprimé dans le salon communautaire"
+    ))
+    db.commit()
+    return {"success": True, "message_id": msg.id}
+
+
+# 8d. Annonces publiées/supprimées par le créateur de contenu ou un modérateur de la communauté
+@router.post("/{community_id}/announcements")
+def create_community_announcement_as_moderator(
+    community_id: str,
+    data: AnnouncementCreateRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    community = db.query(ArtistCommunity).filter(ArtistCommunity.id == community_id).first()
+    if not community:
+        raise HTTPException(status_code=404, detail="Communauté introuvable")
+
+    actor_role = get_community_actor_role(db, community, current_user)
+    if actor_role not in ("owner", "moderator", "platform_admin"):
+        raise HTTPException(status_code=403, detail="Réservé au créateur de contenu ou aux modérateurs de cette communauté")
+
+    ann = CommunityAnnouncement(
+        community_id=community.id,
+        title=data.title,
+        content=data.content,
+        is_pinned=data.is_pinned if data.is_pinned is not None else True
+    )
+    db.add(ann)
+    members = db.query(CommunityMember).filter(
+        CommunityMember.community_id == community.id,
+        CommunityMember.status != "suspended"
+    ).all()
+    for m in members:
+        if m.user_id != current_artist.id:
+            db.add(
+                FanNotification(
+                    fan_id=m.user_id,
+                    actor_id=current_artist.id,
+                    notif_type="community",
+                    target_id=community.id,
+                    message=f"📢 Annonce dans {community.name} : {data.title}",
+                    preview_text=data.content[:180],
+                    is_read=False,
+                )
+            )
+    db.commit()
+    return {"success": True, "announcement_id": ann.id}
 
 
 # 9. Rejoindre une communauté (Pour les fans)
@@ -412,7 +757,7 @@ def join_community(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    """Un fan rejoint le club officiel d'un artiste"""
+    """Un fan rejoint le club officiel d'un créateur de contenu"""
     community = db.query(ArtistCommunity).filter(ArtistCommunity.id == community_id).first()
     if not community or not community.is_active:
         raise HTTPException(status_code=404, detail="Communauté introuvable ou désactivée")
@@ -422,6 +767,8 @@ def join_community(
         CommunityMember.user_id == current_user.id
     ).first()
     if existing:
+        if existing.status == "suspended":
+            raise HTTPException(status_code=403, detail="Votre accès à cette communauté a été suspendu.")
         return {"success": True, "message": "Vous êtes déjà membre de cette communauté"}
 
     member = CommunityMember(
@@ -433,3 +780,35 @@ def join_community(
     db.add(member)
     db.commit()
     return {"success": True, "message": "Bienvenue dans la communauté !"}
+
+
+# 10. Lister toutes les communautés actives des créateurs de contenu vérifiés (Pour les fans)
+@router.get("/list")
+def list_public_communities(
+    artist_id: Optional[str] = None,
+    current_user: Optional[User] = Depends(get_current_user_optional),
+    db: Session = Depends(get_db)
+):
+    """Liste les fan clubs et communautés actives des créateurs de contenu vérifiés"""
+    query = db.query(ArtistCommunity, User).join(User, ArtistCommunity.artist_id == User.id).filter(
+        ArtistCommunity.is_active == True,
+        User.kyc_status == KYCStatus.VERIFIED
+    )
+    if artist_id:
+        query = query.filter(ArtistCommunity.artist_id == artist_id)
+
+    rows = query.order_by(ArtistCommunity.created_at.desc()).all()
+    results = []
+    for comm, artist in rows:
+        formatted = format_community_response(db, comm, current_user)["community"]
+        formatted["artist_name"] = artist.stage_name or artist.display_name or "Créateur de Contenu"
+        formatted["artist_avatar"] = artist.avatar_url or "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200"
+        formatted["artist_verified"] = bool(artist.is_verified)
+        formatted["is_member"] = bool(
+            current_user and db.query(CommunityMember).filter(
+                CommunityMember.community_id == comm.id,
+                CommunityMember.user_id == current_user.id
+            ).first()
+        )
+        results.append(formatted)
+    return results

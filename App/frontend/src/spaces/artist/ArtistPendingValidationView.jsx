@@ -1,14 +1,62 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { 
   Clock, ShieldAlert, AlertCircle, User, Mail, Smartphone, 
   MapPin, Tag, FileText, CreditCard, Eye, X, CheckCircle2, 
-  Sparkles, RefreshCw, LogOut
+  Sparkles, RefreshCw, LogOut, Upload
 } from 'lucide-react';
+import { apiUpdateProfile } from '../../api';
 
-export default function ArtistPendingValidationView({ currentUser, onRefresh, onLogout }) {
+export default function ArtistPendingValidationView({ currentUser, onRefresh, onUpdateCurrentUser, onLogout }) {
   const [selectedDocPreview, setSelectedDocPreview] = useState(null);
+  const [rectoUrl, setRectoUrl] = useState(currentUser?.kyc_id_document_recto_url || '');
+  const [versoUrl, setVersoUrl] = useState(currentUser?.kyc_id_document_verso_url || '');
+  const [momoNumber, setMomoNumber] = useState(currentUser?.payout_momo_number || '');
+  const [resubmitting, setResubmitting] = useState(false);
+  const [resubmitMsg, setResubmitMsg] = useState(null);
+  const [resubmitErr, setResubmitErr] = useState(null);
+  const rectoInputRef = useRef(null);
+  const versoInputRef = useRef(null);
 
   if (!currentUser) return null;
+
+  const isRejected = currentUser.kyc_status === 'rejected';
+  const isNone = currentUser.kyc_status === 'none';
+
+  const handleDocUpload = (e, setter) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setResubmitErr("Veuillez sélectionner une image valide (JPG, PNG, WebP).");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      setter(ev.target.result);
+      setResubmitErr(null);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleResubmit = async () => {
+    setResubmitting(true);
+    setResubmitErr(null);
+    setResubmitMsg(null);
+    try {
+      const updated = await apiUpdateProfile({
+        payout_momo_number: momoNumber || undefined,
+        kyc_id_document_recto_url: rectoUrl || undefined,
+        kyc_id_document_verso_url: versoUrl || undefined,
+        resubmit_kyc: true
+      });
+      if (onUpdateCurrentUser) onUpdateCurrentUser(updated);
+      setResubmitMsg("Dossier mis à jour et soumis à nouveau à l'administration !");
+      if (onRefresh) onRefresh();
+    } catch (err) {
+      setResubmitErr(err.message || "Erreur lors de la resoumission du dossier.");
+    } finally {
+      setResubmitting(false);
+    }
+  };
 
   const idTypeLabels = {
     cni: "Carte Nationale d'Identité (CNI)",
@@ -57,27 +105,100 @@ export default function ArtistPendingValidationView({ currentUser, onRefresh, on
         </div>
       )}
 
-      {/* 1. Carte Bannière Principale : "Vous êtes en attente de validation" */}
-      <div className="relative overflow-hidden rounded-3xl p-6 sm:p-8 bg-gradient-to-br from-[#291705] via-[#1E1218] to-[#12121E] border border-amber-500/40 shadow-2xl text-center space-y-4">
+      {/* 1. Carte Bannière Principale : Attente ou Rejet */}
+      <div className={`relative overflow-hidden rounded-3xl p-6 sm:p-8 border shadow-2xl text-center space-y-4 ${
+        isRejected
+          ? 'bg-gradient-to-br from-[#2B0E16] via-[#1E1218] to-[#12121E] border-rose-500/45'
+          : 'bg-gradient-to-br from-[#291705] via-[#1E1218] to-[#12121E] border-amber-500/40'
+      }`}>
         {/* Glow ambient */}
-        <div className="absolute top-0 right-0 w-80 h-40 bg-gradient-to-bl from-amber-500/25 via-orange-500/15 to-transparent blur-3xl pointer-events-none"></div>
+        <div className={`absolute top-0 right-0 w-80 h-40 bg-gradient-to-bl ${isRejected ? 'from-rose-500/25 via-red-500/15' : 'from-amber-500/25 via-orange-500/15'} to-transparent blur-3xl pointer-events-none`}></div>
 
         <div className="relative z-10 flex flex-col items-center max-w-lg mx-auto space-y-3">
-          <div className="w-16 h-16 rounded-3xl bg-amber-500/15 border border-amber-500/35 flex items-center justify-center text-amber-400 shadow-xl shadow-amber-500/10 animate-bounce" style={{ animationDuration: '3s' }}>
-            <Clock className="w-8 h-8" />
+          <div className={`w-16 h-16 rounded-3xl flex items-center justify-center shadow-xl ${
+            isRejected
+              ? 'bg-rose-500/15 border border-rose-500/40 text-rose-400 shadow-rose-500/10'
+              : 'bg-amber-500/15 border border-amber-500/35 text-amber-400 shadow-amber-500/10 animate-bounce'
+          }`} style={isRejected ? undefined : { animationDuration: '3s' }}>
+            {isRejected ? <ShieldAlert className="w-8 h-8" /> : <Clock className="w-8 h-8" />}
           </div>
 
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[11px] font-black uppercase tracking-wider">
-            <span>Statut : Dossier Soumis</span>
+          <div className={`inline-flex items-center gap-2 px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-wider border ${
+            isRejected
+              ? 'bg-rose-500/20 text-rose-300 border-rose-500/40'
+              : 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+          }`}>
+            <span>
+              {isRejected
+                ? 'Statut : Dossier Refusé'
+                : isNone
+                  ? 'Statut : Dossier Incomplet'
+                  : 'Statut : Dossier Soumis'}
+            </span>
           </div>
 
           <h2 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
-            Vous êtes en attente de validation
+            {isRejected
+              ? 'Votre dossier nécessite une correction'
+              : 'Vous êtes en attente de validation'}
           </h2>
 
           <p className="text-xs sm:text-sm text-gray-300 leading-relaxed">
-            Votre dossier d'artiste a bien été transmis aux équipes de régie et de gouvernance CDAR. L'accès à votre studio créateur sera débloqué dès qu'un administrateur aura vérifié vos pièces.
+            {isRejected
+              ? "Votre dossier KYC a été rejeté par l'équipe de conformité CDAR. Vérifiez la lisibilité de votre pièce d'identité (Recto/Verso) et votre numéro Mobile Money ci-dessous puis soumettez à nouveau."
+              : "Votre dossier de créateur de contenu a bien été transmis aux équipes de régie et de gouvernance CDAR. L'accès à votre studio créateur sera débloqué dès qu'un administrateur aura vérifié vos pièces."}
           </p>
+
+          {isRejected && (
+            <div className="w-full p-4 rounded-2xl bg-black/30 border border-rose-500/30 text-left space-y-3 mt-2">
+              {currentUser.kyc_rejection_reason && (
+                <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/35 text-xs text-rose-200 flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 text-rose-400 flex-shrink-0 mt-0.5" />
+                  <div>
+                    <span className="font-black uppercase text-[10px] text-rose-300 block">Motif officiel du refus</span>
+                    <span>{currentUser.kyc_rejection_reason}</span>
+                  </div>
+                </div>
+              )}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <input type="file" accept="image/*" ref={rectoInputRef} onChange={(e) => handleDocUpload(e, setRectoUrl)} className="hidden" />
+                <input type="file" accept="image/*" ref={versoInputRef} onChange={(e) => handleDocUpload(e, setVersoUrl)} className="hidden" />
+                <button
+                  type="button"
+                  onClick={() => rectoInputRef.current?.click()}
+                  className="px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-xs font-bold text-white flex items-center justify-center gap-1.5"
+                >
+                  <Upload className="w-3.5 h-3.5 text-purple-400" />
+                  <span>{rectoUrl ? 'Changer le Recto' : 'Importer Recto'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => versoInputRef.current?.click()}
+                  className="px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-xs font-bold text-white flex items-center justify-center gap-1.5"
+                >
+                  <Upload className="w-3.5 h-3.5 text-indigo-400" />
+                  <span>{versoUrl ? 'Changer le Verso' : 'Importer Verso'}</span>
+                </button>
+              </div>
+              <input
+                type="tel"
+                value={momoNumber}
+                onChange={(e) => setMomoNumber(e.target.value)}
+                placeholder="Numéro Mobile Money (+225...)"
+                className="w-full bg-[#0E0E16] border border-white/15 rounded-xl px-3 py-2 text-xs text-white font-mono"
+              />
+              {resubmitErr && <p className="text-xs text-rose-300 font-bold">{resubmitErr}</p>}
+              {resubmitMsg && <p className="text-xs text-emerald-300 font-bold">{resubmitMsg}</p>}
+              <button
+                type="button"
+                onClick={handleResubmit}
+                disabled={resubmitting}
+                className="w-full py-2.5 rounded-xl bg-gradient-to-r from-[#FF5500] to-[#FF8C00] text-white font-black text-xs shadow-lg disabled:opacity-50"
+              >
+                {resubmitting ? 'Envoi en cours...' : 'Soumettre à nouveau mon dossier'}
+              </button>
+            </div>
+          )}
 
           <div className="pt-2 flex items-center gap-3">
             {onRefresh && (
@@ -127,7 +248,7 @@ export default function ArtistPendingValidationView({ currentUser, onRefresh, on
                 src={currentUser.avatar_url}
                 alt={currentUser.stage_name}
                 className="w-20 h-20 rounded-2xl object-cover border-2 border-orange-500/50 shadow-lg cursor-pointer hover:scale-105 transition-transform"
-                onClick={() => setSelectedDocPreview({ title: "Photo de Profil Artiste", url: currentUser.avatar_url })}
+                onClick={() => setSelectedDocPreview({ title: "Photo de Profil Créateur de Contenu", url: currentUser.avatar_url })}
                 title="Cliquer pour agrandir"
               />
             ) : (

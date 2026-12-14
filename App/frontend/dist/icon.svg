@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="cdarGrad" x1="0" y1="512" x2="512" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FF4500"/>
+      <stop offset="55%" stop-color="#FF7A00"/>
+      <stop offset="100%" stop-color="#FFB800"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#cdarGrad)"/>
+  <path
+    d="M276 96c16 44-4 78-24 102-14 17-22 36-22 56 0 22 14 40 34 46 28 8 56-14 56-44 0-16-5-32-14-46 38 22 66 64 66 112 0 64-52 116-116 116s-116-52-116-116c0-54 34-102 74-142 26-26 48-52 62-84z"
+    fill="#FFFFFF"
+  />
+  <path
+    d="M256 392c-30 0-54-24-54-54 0-22 14-44 34-60 4 20 18 34 36 38-4-16 2-34 14-46 16 18 24 40 24 68 0 30-24 54-54 54z"
+    fill="#FF5E00"
+    opacity="0.22"
+  />
+</svg>

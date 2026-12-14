@@ -58,7 +58,7 @@ export default function PayoutModal({ isOpen, onClose, availableBalance, onSucce
               <ArrowDownCircle className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-sm font-black text-white">Retrait Mobile Money Artiste</h3>
+              <h3 className="text-sm font-black text-white">Retrait Mobile Money Créateur de Contenu</h3>
               <p className="text-[11px] text-emerald-400 font-medium">Versement instantané vers votre compte local</p>
             </div>
           </div>
@@ -154,6 +154,15 @@ export default function PayoutModal({ isOpen, onClose, availableBalance, onSucce
               />
             </div>
           </div>
+
+          {numAmount >= 50000 && (
+            <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-400/30 text-amber-200 text-[11px] font-medium flex items-start gap-2">
+              <ShieldCheck className="w-4 h-4 text-amber-400 flex-shrink-0 mt-0.5" />
+              <span>
+                Conformité financière : les retraits d’un montant supérieur ou égal à <strong>50 000 F CFA</strong> sont mis en attente pour approbation par le Super Admin.
+              </span>
+            </div>
+          )}
 
           {error && (
             <div className="p-3.5 rounded-2xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs font-semibold flex items-center gap-2">

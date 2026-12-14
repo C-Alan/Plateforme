@@ -8,6 +8,8 @@ export default function AdminKycTab({
   onReject 
 }) {
   const [selectedPreviewDoc, setSelectedPreviewDoc] = useState(null); // { title: string, url: string }
+  const [rejectingId, setRejectingId] = useState(null);
+  const [rejectReason, setRejectReason] = useState('');
 
   return (
     <div className="space-y-4">
@@ -59,7 +61,7 @@ export default function AdminKycTab({
           </div>
           <h3 className="text-base font-black text-slate-900 dark:text-white">Tous les dossiers sont à jour !</h3>
           <p className="text-xs text-slate-500 dark:text-gray-400 max-w-sm mx-auto">
-            Aucun nouvel artiste en attente d'approbation KYC. Tous les créateurs inscrits ont été vérifiés.
+            Aucun nouveau créateur de contenu en attente d'approbation KYC. Tous les créateurs inscrits ont été vérifiés.
           </p>
         </div>
       ) : (
@@ -68,9 +70,9 @@ export default function AdminKycTab({
             key={artist.id}
             className="bg-white dark:bg-gradient-to-r dark:from-[#171724] dark:to-[#12121A] border border-slate-200 dark:border-white/10 rounded-3xl p-6 shadow-xl flex flex-col lg:flex-row lg:items-center justify-between gap-6 hover:border-purple-500/30 transition-all"
           >
-            {/* Infos Artiste & Photos */}
+            {/* Infos Créateur de Contenu & Photos */}
             <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 flex-1">
-              {/* Photo de profil de l'artiste */}
+              {/* Photo de profil du créateur de contenu */}
               <div className="relative group flex-shrink-0">
                 {artist.avatar_url ? (
                   <img
@@ -158,20 +160,61 @@ export default function AdminKycTab({
             </div>
 
             {/* Actions d'approbation */}
-            <div className="flex items-center gap-3 self-end lg:self-center flex-shrink-0">
-              <button
-                onClick={() => onReject(artist.id, artist.stage_name)}
-                className="px-4 py-2.5 bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 border border-rose-500/25 rounded-xl text-xs font-bold transition-all"
-              >
-                Rejeter
-              </button>
-              <button
-                onClick={() => onApprove(artist.id, artist.stage_name)}
-                className="px-5 py-2.5 bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 active:scale-95 text-white font-black rounded-xl text-xs transition-all shadow-lg shadow-emerald-500/25 flex items-center gap-2"
-              >
-                <UserCheck className="w-4 h-4" />
-                <span>Approuver & Certifier</span>
-              </button>
+            <div className="flex flex-col items-end gap-2 self-end lg:self-center flex-shrink-0">
+              <div className="flex items-center gap-3">
+                <button
+                  onClick={() => {
+                    if (rejectingId === artist.id) {
+                      setRejectingId(null);
+                      setRejectReason('');
+                    } else {
+                      setRejectingId(artist.id);
+                      setRejectReason('');
+                    }
+                  }}
+                  className="px-4 py-2.5 bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 border border-rose-500/25 rounded-xl text-xs font-bold transition-all"
+                >
+                  Rejeter
+                </button>
+                <button
+                  onClick={() => onApprove(artist.id, artist.stage_name)}
+                  className="px-5 py-2.5 bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 active:scale-95 text-white font-black rounded-xl text-xs transition-all shadow-lg shadow-emerald-500/25 flex items-center gap-2"
+                >
+                  <UserCheck className="w-4 h-4" />
+                  <span>Approuver &amp; Certifier</span>
+                </button>
+              </div>
+              {rejectingId === artist.id && (
+                <div className="w-full sm:w-80 p-3 rounded-2xl bg-rose-500/10 border border-rose-500/30 space-y-2 mt-1">
+                  <input
+                    type="text"
+                    value={rejectReason}
+                    onChange={(e) => setRejectReason(e.target.value)}
+                    placeholder="Motif du refus (ex: Pièce floue, MoMo non concordant)..."
+                    className="w-full bg-[#0E0E16] border border-rose-400/35 rounded-xl px-3 py-1.5 text-xs text-white"
+                  />
+                  <div className="flex justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => { setRejectingId(null); setRejectReason(''); }}
+                      className="px-2.5 py-1 rounded-lg bg-white/10 text-gray-300 text-[11px] font-bold"
+                    >
+                      Annuler
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onReject(artist.id, artist.stage_name, rejectReason.trim());
+                        setRejectingId(null);
+                        setRejectReason('');
+                      }}
+                      className="px-3 py-1 rounded-lg bg-rose-600 text-white text-[11px] font-black"
+                    >
+                      Confirmer le rejet
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         ))

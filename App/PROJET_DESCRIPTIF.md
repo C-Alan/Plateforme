@@ -1,11 +1,11 @@
-# 🌍 CDAR — Plateforme des Artistes & Créateurs d'Afrique
+# 🌍 CDAR — Plateforme des Créateurs de Contenu d'Afrique
 ## Document Descriptif, Explicatif et Technique du Projet
 
 ---
 
 ## 1. 🎯 Présentation Générale & Vision du Projet
 
-**CDAR (Collectif & Diffusion des Artistes Révélés)** est une plateforme numérique innovante dédiée à la visibilité, la valorisation et la **monétisation directe** des artistes, musiciens et créateurs de contenu africains (Côte d'Ivoire, Sénégal, Cameroun, etc.).
+**CDAR (Collectif & Diffusion des Artistes Révélés)** est une plateforme numérique innovante dédiée à la visibilité, la valorisation et la **monétisation directe** des musiciens, talents et créateurs de contenu africains (Côte d'Ivoire, Sénégal, Cameroun, etc.).
 
 ### Problématiques résolues :
 - **Difficulté de monétisation locale** : Les plateformes internationales majeures (Patreon, OnlyFans, Spotify) n'intègrent pas nativement les modes de paiement usuels en Afrique francophone et prélèvent des commissions élevées.
@@ -13,7 +13,7 @@
 - **Barrière d'accès pour les fans** : Nécessité de disposer d'une carte bancaire internationale, alors que **plus de 85% des transactions numériques en Afrique de l'Ouest s'effectuent par Mobile Money**.
 
 ### Solution CDAR :
-1. **Économie équitable 80/20** : 80% des revenus générés (abonnements, pourboires, vidéos pay-per-view) sont directement crédités sur le portefeuille de l'artiste. CDAR ne prélève que 20% pour l'hébergement, la sécurité et l'infrastructure.
+1. **Économie équitable 80/20** : 80% des revenus générés (abonnements, pourboires, vidéos pay-per-view) sont directement crédités sur le portefeuille du créateur de contenu. CDAR ne prélève que 20% pour l'hébergement, la sécurité et l'infrastructure.
 2. **Paiements & Retraits Mobile Money natifs** : Intégration simulée complète d'**Orange Money**, **Wave**, **MTN MoMo** et **Moov Money** en Franc CFA (XOF / F CFA), avec retraits possibles dès 5 000 F CFA.
 3. **Protection des contenus & Watermarking dynamique** : Marquage visuel nominatif et horodaté sur les flux et médias exclusifs pour dissuader le piratage.
 4. **Modération & Sensibilité des flux** : Contrôle strict des contenus sensibles (+18 ans avec avertissement et floutage teaser préventif) et surveillance en temps réel des diffusions en direct (Lives).
@@ -28,14 +28,14 @@ L'application est architecturée autour d'un contrôle d'accès strict par rôle
 ```text
 ┌────────────────────────────────────────────────────────────────────────┐
 │                        PORTAIL PUBLIC / GUEST                          │
-│  - Vitrine des artistes & carrousel immersif                           │
+│  - Vitrine des créateurs de contenu & carrousel immersif                           │
 │  - Connexion 1-Clic Démo & inscription avec choix de rôle               │
 └──────────────────┬─────────────────┬──────────────────┬────────────────┘
                    │                 │                  │
         ┌──────────┴────────┐        │         ┌────────┴────────┐
         ▼                   ▼        ▼         ▼                 ▼
  ┌─────────────┐     ┌──────────────┐     ┌──────────────┐  ┌──────────────┐
- │ ESPACE FAN  │     │ESPACE ARTISTE│     │ ESPACE ADMIN │  │ESPACE PAYMENT│
+ │ ESPACE FAN  │     │ESPACE CRÉATEUR DE CONTENU│     │ ESPACE ADMIN │  │ESPACE PAYMENT│
  │  (Audience) │     │  (Créateur)  │     │ (Gouvernance)│  │ (Passerelle) │
  └─────────────┘     └──────────────┘     └──────────────┘  └──────────────┘
 ```
@@ -46,28 +46,28 @@ L'application est architecturée autour d'un contrôle d'accès strict par rôle
 
 ### 3.1. 🌐 Portail Public & Visiteur (`spaces/shared/GuestPortal.jsx`)
 Point d'entrée de la plateforme pour les internautes non authentifiés :
-- **Carrousel Découverte & Vitrine** : Mise en avant dynamique des artistes phares, de leurs derniers titres et de leurs statistiques de popularité.
+- **Carrousel Découverte & Vitrine** : Mise en avant dynamique des créateurs de contenu phares, de leurs derniers titres et de leurs statistiques de popularité.
 - **Accès Rapide « 1-Clic Démo »** : Sélecteur instantané permettant d'endosser n'importe quel rôle pour tester la plateforme :
   - *Fan Libre* (non abonné, cadenas sur exclusivités)
   - *Fan VIP* (abonné actif à Didi B, accès déverrouillé)
-  - *Artiste Vérifié* (Didi B, studio complet actif)
-  - *Artiste en attente KYC* (Josey, studio bridé en attente de validation)
+  - *Créateur de Contenu Vérifié* (Didi B, studio complet actif)
+  - *Créateur de Contenu en attente KYC* (Josey, studio bridé en attente de validation)
   - *Super Administrateur* (accès complet à la console de régie)
-- **Formulaire d'Inscription Artiste Complet Intégré (`GuestPortal.jsx` & `AuthModal.jsx`)** : 
+- **Formulaire d'Inscription Créateur de Contenu Complet Intégré (`GuestPortal.jsx` & `AuthModal.jsx`)** : 
   - Formulaire de connexion / inscription sécurisé par JWT accessible directement depuis la carte d'accueil (`GuestPortal.jsx`) ou la modale globale (`AuthModal.jsx`).
-  - **Formulaire d'inscription Artiste enrichi et exhaustif** :
+  - **Formulaire d'inscription Créateur de Contenu enrichi et exhaustif** :
     - **1. Identité Créateur & Discipline** : Nom de scène officiel (nom public), Nom d'état civil réel (pour conformité légale et financière), Catégorie/discipline artistique (Musique, Rap, Soul, Humour, Danse, DJing, Arts visuels, Mode), Pays de création et résidence (Côte d'Ivoire, Sénégal, Cameroun, Mali, RD Congo, Burkina Faso, Togo, Bénin, France, etc.).
-    - **2. Coordonnées de Contact & Sécurité** : Adresse email officielle de l'artiste/management (notifications, relevés financiers), Numéro de téléphone mobile direct / WhatsApp (indicatif pays pré-sélectionné), Mot de passe sécurisé.
+    - **2. Coordonnées de Contact & Sécurité** : Adresse email officielle du créateur de contenu/management (notifications, relevés financiers), Numéro de téléphone mobile direct / WhatsApp (indicatif pays pré-sélectionné), Mot de passe sécurisé.
     - **3. Photo de Profil Officielle** : Zone interactive de téléversement (glisser-déposer ou clic) avec prévisualisation immédiate en temps réel.
     - **4. Dossier de Vérification KYC (Pièce Légale Recto-Verso)** : Choix du type de document officiel (Carte Nationale d'Identité CNI, Passeport biométrique, Permis de conduire, Carte consulaire) + Téléversement distinct et vérifié de la **Photo RECTO** et de la **Photo VERSO** avec contrôle d'intégrité visuel.
     - **5. Coordonnées de Versement Mobile Money (80% Net)** : Opérateur de paiement privilégié (*Orange Money, Wave, MTN MoMo, Moov Money*) et numéro de compte de versement direct.
     - **6. Biographie & Présentation** : Présentation textuelle du parcours et de la vision artistique.
-  - Mise en attente automatique pour instruction par le Super Administrateur, redirigeant le nouvel artiste vers l'écran d'attente sécurisé `ArtistPendingValidationView.jsx`.
+  - Mise en attente automatique pour instruction par le Super Administrateur, redirigeant le nouveau créateur de contenu vers l'écran d'attente sécurisé `ArtistPendingValidationView.jsx`.
 
 ---
 
 ### 3.2. 🎧 Espace Fan (`spaces/fan/`)
-Conçu pour offrir aux passionnés de culture africaine une expérience fluide, interactive et exclusive avec leurs artistes préférés :
+Conçu pour offrir aux passionnés de culture africaine une expérience fluide, interactive et exclusive avec leurs créateurs de contenu préférés :
 
 1. **Fil d'Actualité & Découverte (`FeedView.jsx`)** :
    - **Bandeau défilant Stories & Lives** : Cartes animées horizontales permettant en 1 clic de regarder une story ou de rejoindre un live stream en cours.
@@ -79,40 +79,40 @@ Conçu pour offrir aux passionnés de culture africaine une expérience fluide, 
 
 2. **Lecteur Musical Dédié & Écoute Continue Persistante (`FanMusicPlayerView.jsx` & `AudioPlayerContext.jsx`)** :
    - Interface inspirée des standards du streaming moderne.
-   - **Écoute Continue Persistante en Arrière-Plan** : lorsqu'un fan lance une musique, celle-ci continue de jouer sans interruption même s'il change d'onglet (*Explorer, Actualité, Podium, Chat VIP, Profil Artiste, Abonnements*).
+   - **Écoute Continue Persistante en Arrière-Plan** : lorsqu'un fan lance une musique, celle-ci continue de jouer sans interruption même s'il change d'onglet (*Explorer, Actualité, Podium, Chat VIP, Profil Créateur de Contenu, Abonnements*).
    - **Mini-Lecteur Flottant au Bas de l'Écran (`GlobalMiniAudioPlayer.jsx`)** :
-     - Affichage de la pochette rotative, titre du morceau, nom de l'artiste et badge VIP.
+     - Affichage de la pochette rotative, titre du morceau, nom du créateur de contenu et badge VIP.
      - Barre de progression interactive fine en haut du composant (cliquable pour avancer/reculer).
      - Commandes directes : **Précédent ($\mathtt{SkipBack}$)**, **Play / Pause ($\mathtt{Play/Pause}$)**, **Suivant ($\mathtt{SkipForward}$)**.
      - Réglage du son / Sourdine ($\mathtt{Mute}$) et fermeture rapide ($\mathtt{X}$).
      - Clic sur la carte pour rouvrir instantanément le grand lecteur vinyle immersif.
-   - Bouton de pourboire direct (Tip Mobile Money) pour soutenir l'artiste pendant l'écoute.
+   - Bouton de pourboire direct (Tip Mobile Money) pour soutenir le créateur de contenu pendant l'écoute.
 
 3. **Lecteur Vidéo Dédié (`FanVideoPlayerView.jsx`)** :
    - Écran de visionnage optimisé format cinéma avec support grand écran.
-   - File de vidéos recommandées de l'artiste.
+   - File de vidéos recommandées du créateur de contenu.
    - Badge d'accès (Gratuit ou VIP) et filigrane de protection anti-enregistrement.
 
-4. **Profil Artiste Vu par le Fan (`ArtistProfileFanView.jsx`)** :
+4. **Profil Créateur de Contenu Vu par le Fan (`ArtistProfileFanView.jsx`)** :
    - Bannière grand format, avatar, biographie, pays, genre musical et réseaux sociaux.
    - **Grille des 3 Paliers d'Abonnement** (Tier 1 Simple, Tier 2 VIP, Tier 3 Super Fan) détaillant les tarifs et les privilèges associés.
-   - Onglets de tri des contenus de l'artiste (Musiques, Vidéos, Photos, Exclusivités).
+   - Onglets de tri des contenus du créateur de contenu (Musiques, Vidéos, Photos, Exclusivités).
 
 5. **Gestionnaire des Abonnements (`MySubscriptionsView.jsx`)** :
-   - Répertoire de tous les artistes auxquels le fan est actuellement abonné.
+   - Répertoire de tous les créateurs de contenu auxquels le fan est actuellement abonné.
    - Affichage du statut, de la date de prochaine échéance et du montant mensuel.
    - Renouvellement ou annulation d'abonnement en un clic.
 
 6. **Salle de Diffusion Live & Pourboires (`LiveViewer.jsx`)** :
    - Immersion totale dans les concerts et sessions privées en direct.
-   - Chat interactif en direct avec les autres spectateurs et l'artiste.
+   - Chat interactif en direct avec les autres spectateurs et le créateur de contenu.
    - **Envoi de pourboires Mobile Money (Tips)** avec animation à l'écran (ex: 500 F, 2 000 F, 10 000 F CFA).
    - Réception en temps réel des avertissements officiels de la modération.
 
 7. **Messagerie Privée VIP (`FanVipChat.jsx`)** :
    - Canal de discussion directe et privilégiée entre le fan VIP et son idole.
 
-8. **Classement Officiel des Artistes (`spaces/shared/ArtistLeaderboard.jsx`)** :
+8. **Classement Officiel des Créateurs de Contenu (`spaces/shared/ArtistLeaderboard.jsx`)** :
    - Accessible depuis la barre de navigation Fan, la barre mobile et la page Découverte.
    - **Podium Top 3 interactif** (#1 Or avec couronne animée, #2 Argent, #3 Bronze).
    - Filtres par popularité, abonnés VIP, publications, catégorie musicale et pays.
@@ -125,15 +125,15 @@ Conçu pour offrir aux passionnés de culture africaine une expérience fluide, 
 
 ---
 
-### 3.3. 🎨 Espace Artiste / Studio Créateur (`spaces/artist/`)
-Le centre de pilotage professionnel où les artistes gèrent leur communauté et maximisent leurs revenus :
+### 3.3. 🎨 Espace Créateur de Contenu / Studio Créateur (`spaces/artist/`)
+Le centre de pilotage professionnel où les créateurs de contenu gèrent leur communauté et maximisent leurs revenus :
 
 0. **Contrôle d'Accès & Écran d'Attente de Validation KYC (`ArtistPendingValidationView.jsx`)** :
    - **Isolation stricte tant que le profil n'est pas validé par un administrateur** :
      - **Aucune vue opérationnelle du studio n'est accessible** (aucun tableau de bord, onglet de publication, régie de direct ou messagerie).
      - **Écran d'attente solennel** : Message proéminent *« Vous êtes en attente de validation »* avec badge statutaire et explications sur la vérification en cours par la régie.
      - **Récapitulatif fidèle et exhaustif des informations fournies lors de l'inscription** :
-       - Photo de profil de l'artiste (agrandissable par clic).
+       - Photo de profil du créateur de contenu (agrandissable par clic).
        - Nom de scène officiel, discipline/catégorie et pays de rattachement.
        - Coordonnées de contact privé (email et téléphone).
        - Coordonnées de retrait Mobile Money (opérateur choisi et numéro de versement 80%).
@@ -183,7 +183,7 @@ Le centre de pilotage professionnel où les artistes gèrent leur communauté et
 4. **Classement & Benchmark des Pairs (`ArtistLeaderboard.jsx`)** :
    - Onglet dédié « Classement » dans le studio créateur.
    - **Mise en avant personnalisée** : Bannière récapitulative du rang actuel (*ex: #1 sur 4 créateurs*), score de popularité et abonnés VIP.
-   - Carte de l'artiste connecté surlignée d'un liseré lumineux avec badge *« C'est vous ! »*.
+   - Carte du créateur de contenu connecté surlignée d'un liseré lumineux avec badge *« C'est vous ! »*.
    - Comparaison saine et motivante pour débloquer les badges honorifiques supérieurs (*👑 Top Star Africaine, 🔥 Tendance Majeure, ⭐ Créateur Établi*).
 
 5. **Éditeur de Publications & Téléversement de Médias Réels (`PostPublisher.jsx`)** :
@@ -220,7 +220,7 @@ Le centre de pilotage professionnel où les artistes gèrent leur communauté et
 
 10. **Paramètres de Profil & Coordonnées (`ArtistProfileSettingsView.jsx`)** :
 
-8. **Profil Artiste & Coordonnées (`ArtistProfileSettingsView.jsx`)** :
+8. **Profil Créateur de Contenu & Coordonnées (`ArtistProfileSettingsView.jsx`)** :
    - Mise à jour en totale autonomie des informations créateur : nom de scène, photo de profil par clic direct, bannière et biographie.
    - Paramétrage officiel du **numéro Mobile Money de versement** et de l'opérateur associé (rétribution 80%).
    - **Mise à jour et téléversement autonome des pièces légales d'identité (KYC)** :
@@ -247,9 +247,9 @@ La tour de contrôle réservée aux administrateurs CDAR pour assurer la conform
    - Émission d'avertissements officiels épinglés dans le chat via des modèles prêts à l'emploi (*« Propos inappropriés »*, *« Tenue non conforme »*, *« Dernier avertissement avant coupure »*).
    - Bouton d'interruption d'urgence du direct en cas d'infraction grave à la charte.
 
-4. **Suivi des Revenus par Artiste & Payouts MoMo (`AdminArtistRevenuesTab.jsx`)** :
+4. **Suivi des Revenus par Créateur de Contenu & Payouts MoMo (`AdminArtistRevenuesTab.jsx`)** :
    - Suivi comptable consolidé : Volume Brut total généré, Part Nette due aux créateurs (80%), Commission CDAR encaissée (20%), et total des retraits Mobile Money décaissés.
-   - Tableau nominatif détaillé par artiste avec filtres par opérateur Mobile Money (*Orange, Wave, MTN*).
+   - Tableau nominatif détaillé par créateur de contenu avec filtres par opérateur Mobile Money (*Orange, Wave, MTN*).
    - Fonction d'exportation complète des données financières au format CSV pour la comptabilité.
 
 5. **Classement Multi-critères des Créateurs (`AdminArtistRankingTab.jsx`)** :
@@ -257,10 +257,10 @@ La tour de contrôle réservée aux administrateurs CDAR pour assurer la conform
    - Algorithme de tri multi-critères : par *Score de Popularité*, par *Nombre d'Abonnés VIP*, par *Chiffre d'Affaires généré* ou par *Volume de Publications*.
    - Filtres croisés par catégorie artistique (*Rap Ivoire, Afro-Soul, Danse, Masterclass*) et par pays (*Côte d'Ivoire, Sénégal, Cameroun*).
 
-6. **Validation des Dossiers KYC Artistes (`AdminKycTab.jsx`)** :
-   - Traitement des candidatures des nouveaux artistes souhaitant publier sur la plateforme.
+6. **Validation des Dossiers KYC Créateurs de Contenu (`AdminKycTab.jsx`)** :
+   - Traitement des candidatures des nouveaux créateurs de contenu souhaitant publier sur la plateforme.
    - Examen de l'identité, de la cohérence artistique et des coordonnées de retrait Mobile Money.
-   - Décision en un clic : *Approuver & Certifier KYC* (active immédiatement le studio de l'artiste) ou *Rejeter le dossier*.
+   - Décision en un clic : *Approuver & Certifier KYC* (active immédiatement le studio du créateur de contenu) ou *Rejeter le dossier*.
 
 7. **Profil Administrateur (`AdminProfileSettingsView.jsx`)** :
    - Gestion des informations de contact de l'administrateur, journal d'audit et sécurité du compte.
@@ -274,7 +274,7 @@ Un simulateur interactif fidèle aux parcours de paiement d'Afrique de l'Ouest :
   - Saisie du numéro de téléphone et affichage du montant en F CFA.
   - Simulation de validation USSD (code secret) ou QR Code Wave avec retour instantané du statut de paiement.
 - **Retrait Créateur (`PayoutModal.jsx`)** :
-  - Déduction immédiate du solde disponible du portefeuille de l'artiste.
+  - Déduction immédiate du solde disponible du portefeuille du créateur de contenu.
   - Génération d'une référence de transaction Mobile Money unique.
 
 ---
@@ -336,10 +336,10 @@ La base de données est initialisée avec des comptes prêts à l'emploi permett
 
 | Rôle | Adresse Email | Mot de passe | Statut & Privilèges |
 | :--- | :--- | :--- | :--- |
-| **Fan Libre** | `fan.abidjan@gmail.com` | `Password123!` | Compte visiteur non abonné, découverte des artistes, cadenas sur exclusivités, achat possible par MoMo fictif. |
+| **Fan Libre** | `fan.abidjan@gmail.com` | `Password123!` | Compte visiteur non abonné, découverte des créateurs de contenu, cadenas sur exclusivités, achat possible par MoMo fictif. |
 | **Fan VIP** | `fan.vip@gmail.com` | `Password123!` | Compte abonné VIP à Didi B, accès intégral aux médias déverrouillés, chat VIP disponible. |
-| **Artiste Certifié** | `didib@rapivoire.ci` | `Password123!` | Artiste star ivoirien, KYC approuvé, studio complet, portefeuille approvisionné, retraits actifs. |
-| **Artiste en attente** | `josey@music.ci` | `Password123!` | Artiste en attente d'approbation KYC, studio restreint. |
+| **Créateur de Contenu Certifié** | `didib@rapivoire.ci` | `Password123!` | Créateur de Contenu star ivoirien, KYC approuvé, studio complet, portefeuille approvisionné, retraits actifs. |
+| **Créateur de Contenu en attente** | `josey@music.ci` | `Password123!` | Créateur de Contenu en attente d'approbation KYC, studio restreint. |
 | **Super Administrateur**| `admin@cdar.ci` | `Password123!` | Accès complet à la console de régie, modération des contenus et validation KYC. |
 
 ---

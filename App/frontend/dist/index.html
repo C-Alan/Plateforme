@@ -2,17 +2,31 @@
 <html lang="fr" class="dark">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.json" />
+    <meta name="theme-color" content="#FF5E00" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="CDAR" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-    <title>CDAR — Plateforme Artistes & Fans</title>
+    <title>CDAR — Plateforme Créateurs de Contenu & Fans</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <script type="module" crossorigin src="/assets/index-B3cjVADa.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-CPv7_oAV.css">
+    <script>
+      // Capture précoce de l'invite PWA avant le montage de React
+      window.addEventListener('beforeinstallprompt', function (e) {
+        e.preventDefault();
+        window.__cdarInstallPrompt = e;
+        window.dispatchEvent(new CustomEvent('cdar:installable'));
+      });
+    </script>
+    <script type="module" crossorigin src="/assets/index-DEiU02Ww.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-DT5PbytP.css">
   </head>
   <body class="bg-[#0D0D11] text-gray-100 font-['Plus_Jakarta_Sans',sans-serif] antialiased selection:bg-[#FF7A00] selection:text-white min-h-screen">
-    <div id="root"></div>
+    <div id="root"></div>
   </body>
 </html>
 

@@ -19,7 +19,7 @@ export default function AdminArtistRevenuesTab() {
       const res = await apiGetArtistsRevenues();
       setData(res);
     } catch (err) {
-      console.error("Erreur chargement revenus artistes:", err);
+      console.error("Erreur chargement revenus créateurs de contenu:", err);
     } finally {
       setLoading(false);
     }
@@ -31,7 +31,7 @@ export default function AdminArtistRevenuesTab() {
 
   const exportCSV = () => {
     if (!data || !data.artists) return;
-    const headers = "Artiste,Catégorie,Pays,Opérateur,Numéro MoMo,Volume Brut (F CFA),Part Nette 80% (F CFA),Commission CDAR 20% (F CFA),Solde Disponible,Retraits Effectués\n";
+    const headers = "Créateur de Contenu,Catégorie,Pays,Opérateur,Numéro MoMo,Volume Brut (F CFA),Part Nette 80% (F CFA),Commission CDAR 20% (F CFA),Solde Disponible,Retraits Effectués\n";
     const rows = data.artists.map(a => 
       `"${a.stage_name}","${a.category}","${a.country}","${a.payout_operator}","${a.payout_momo_number}",${a.gross_revenue_cfa},${a.net_artist_cfa},${a.commission_cdar_cfa},${a.available_balance_cfa},${a.total_withdrawn_cfa}`
     ).join("\n");
@@ -39,7 +39,7 @@ export default function AdminArtistRevenuesTab() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.setAttribute("href", url);
-    link.setAttribute("download", `cdar_revenus_artistes_${new Date().toISOString().slice(0, 10)}.csv`);
+    link.setAttribute("download", `cdar_revenus_createurs_${new Date().toISOString().slice(0, 10)}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -75,9 +75,9 @@ export default function AdminArtistRevenuesTab() {
           <p className="text-[10px] text-gray-400 mt-2">100% monétisation créateurs</p>
         </div>
 
-        {/* Part Nette Artistes 80% */}
+        {/* Part Nette Créateurs de Contenu 80% */}
         <div className="bg-gradient-to-br from-emerald-500/10 to-teal-500/10 border border-emerald-500/35 rounded-3xl p-5 shadow-xl">
-          <span className="text-xs font-bold text-emerald-400 uppercase tracking-wider">Part Nette Artistes (80%)</span>
+          <span className="text-xs font-bold text-emerald-400 uppercase tracking-wider">Part Nette Créateurs de Contenu (80%)</span>
           <p className="text-2xl font-black text-emerald-300 mt-1.5">
             {summary.total_artists_net_share_cfa.toLocaleString('fr-FR')} <span className="text-xs font-bold text-emerald-400">F CFA</span>
           </p>
@@ -112,7 +112,7 @@ export default function AdminArtistRevenuesTab() {
               <span>Suivi & Relevé des Revenus par Créateur</span>
             </h3>
             <p className="text-xs text-slate-500 dark:text-gray-400 mt-0.5">
-              Consultez les encaissements, la répartition 80/20 et les portefeuilles Mobile Money de chaque artiste.
+              Consultez les encaissements, la répartition 80/20 et les portefeuilles Mobile Money de chaque créateur de contenu.
             </p>
           </div>
 
@@ -135,7 +135,7 @@ export default function AdminArtistRevenuesTab() {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Rechercher artiste, catégorie..."
+              placeholder="Rechercher créateur de contenu, catégorie..."
               className="w-full pl-9 pr-8 py-2 rounded-xl text-xs bg-slate-100 dark:bg-[#0E0E16] border border-slate-200 dark:border-white/10 text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500 transition-all"
             />
             {searchQuery && (
@@ -170,7 +170,7 @@ export default function AdminArtistRevenuesTab() {
         </div>
       </div>
 
-      {/* 3. Tableau Détaillé des Artistes */}
+      {/* 3. Tableau Détaillé des Créateurs de Contenu */}
       {loading ? (
         <div className="text-center py-16 text-xs text-gray-500 bg-white/50 dark:bg-[#12121A] rounded-3xl border border-slate-200 dark:border-white/5">
           Calcul des commissions et agrégation des transactions...
@@ -185,9 +185,9 @@ export default function AdminArtistRevenuesTab() {
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#10101A] text-[11px] font-extrabold uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                  <th className="py-4 px-5">Artiste Créateur</th>
+                  <th className="py-4 px-5">Créateur de Contenu</th>
                   <th className="py-4 px-4 text-right">Volume Brut</th>
-                  <th className="py-4 px-4 text-right text-emerald-400">Part Artiste (80%)</th>
+                  <th className="py-4 px-4 text-right text-emerald-400">Part Créateur de Contenu (80%)</th>
                   <th className="py-4 px-4 text-right text-purple-400">Com. CDAR (20%)</th>
                   <th className="py-4 px-4 text-right">Solde Dispo</th>
                   <th className="py-4 px-4 text-right">Retraits MoMo</th>
@@ -198,7 +198,7 @@ export default function AdminArtistRevenuesTab() {
               <tbody className="divide-y divide-slate-100 dark:divide-white/5 text-xs">
                 {filteredArtists.map((artist) => (
                   <tr key={artist.artist_id} className="hover:bg-slate-50/50 dark:hover:bg-white/[0.02] transition-colors">
-                    {/* Artiste */}
+                    {/* Créateur de Contenu */}
                     <td className="py-4 px-5">
                       <div className="flex items-center gap-3">
                         <img
@@ -269,7 +269,7 @@ export default function AdminArtistRevenuesTab() {
         </div>
       )}
 
-      {/* 4. MODALE D'INSPECTION TRANSACTIONNELLE DE L'ARTISTE */}
+      {/* 4. MODALE D'INSPECTION TRANSACTIONNELLE DU CRÉATEUR DE CONTENU */}
       {inspectArtist && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-in fade-in duration-200">
           <div className="relative bg-white dark:bg-[#161624] border border-slate-200 dark:border-white/15 rounded-3xl w-full max-w-xl max-h-[90vh] overflow-y-auto shadow-2xl p-6 space-y-6">
@@ -332,7 +332,7 @@ export default function AdminArtistRevenuesTab() {
             <div className="space-y-3">
               <span className="text-[11px] font-bold text-gray-400 uppercase tracking-wider flex items-center gap-1.5">
                 <History className="w-3.5 h-3.5 text-purple-400" />
-                <span>5 Dernières Transactions de l'artiste</span>
+                <span>5 Dernières Transactions du créateur de contenu</span>
               </span>
 
               {inspectArtist.recent_transactions.length === 0 ? (

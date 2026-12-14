@@ -6,16 +6,26 @@ from fastapi import HTTPException, status
 
 from app.services.payment_interface import BasePaymentGateway
 from app.models.transaction import Transaction, TransactionType, PaymentMethod, TransactionStatus
-from app.models.subscription import UserSubscription, SubscriptionTier, SubscriptionStatus
-from app.models.post import ContentPurchase, Post
+from app.models.subscription import (
+    UserSubscription,
+    SubscriptionTier,
+    SubscriptionStatus,
+    SubscriptionTierConfig,
+    BillingPeriod,
+)
+from app.services.subscription_pricing import BILLING_PERIOD_META, resolve_subscription_charge
+from app.models.post import ContentPurchase, Post, Visibility
+from app.models.user import User, KYCStatus
 from app.models.wallet import ArtistWallet, PayoutRequest, PayoutStatus
 from app.config import settings
+
+PAYOUT_AUTO_APPROVAL_LIMIT_CFA = 50000.0
 
 
 class MockPaymentGateway(BasePaymentGateway):
     """
     Passerelle de paiement et de virement Mobile Money & Cartes (Orange Money, Wave, MTN MoMo).
-    Gère la répartition 80% Artiste / 20% Plateforme et le déblocage en temps réel.
+    Gère la répartition 80% Créateur de Contenu / 20% Plateforme et le déblocage en temps réel.
     """
 
     def _generate_txn_ref(self) -> str:
@@ -25,11 +35,13 @@ class MockPaymentGateway(BasePaymentGateway):
 
     def _generate_sub_ref(self, artist_id: str, fan_id: str) -> str:
         date_str = datetime.utcnow().strftime("%Y%m")
-        return f"SUB-{artist_id[:4]}-{fan_id[:4]}-{date_str}"
+        rand_num = random.randint(1000, 9999)
+        return f"SUB-{artist_id[:4]}-{fan_id[:4]}-{date_str}-{rand_num}"
 
     def _generate_achat_ref(self, fan_id: str, post_id: str) -> str:
         date_str = datetime.utcnow().strftime("%Y%m")
-        return f"ACHAT-{fan_id[:4]}-{post_id[:4]}-{date_str}"
+        rand_num = random.randint(1000, 9999)
+        return f"ACHAT-{fan_id[:4]}-{post_id[:4]}-{date_str}-{rand_num}"
 
     def _generate_payout_ref(self, artist_id: str) -> str:
         date_str = datetime.utcnow().strftime("%Y%m")
@@ -45,9 +57,62 @@ class MockPaymentGateway(BasePaymentGateway):
         payment_method: PaymentMethod,
         amount_cfa: float,
         meta_id: Optional[str] = None,
+        billing_period: Optional[BillingPeriod] = BillingPeriod.MONTHLY,
         simulation_mode: str = "instant_success"
     ) -> Transaction:
-        # Calcul 80% Artiste / 20% Plateforme
+        sub_tier_enum = None
+        sub_period_enum = BillingPeriod.MONTHLY
+        sub_duration_days = 30
+
+        if transaction_type == TransactionType.SUBSCRIPTION and meta_id:
+            raw_meta = str(meta_id).strip()
+            if ":" in raw_meta:
+                tier_part, period_part = raw_meta.split(":", 1)
+                sub_tier_enum = SubscriptionTier(tier_part.strip().lower())
+                sub_period_enum = BillingPeriod(period_part.strip().lower())
+            else:
+                sub_tier_enum = SubscriptionTier(raw_meta.lower())
+                sub_period_enum = billing_period or BillingPeriod.MONTHLY
+
+            tier_cfg = db.query(SubscriptionTierConfig).filter(
+                SubscriptionTierConfig.artist_id == artist_id,
+                SubscriptionTierConfig.tier == sub_tier_enum,
+                SubscriptionTierConfig.is_active == True
+            ).first()
+            if tier_cfg:
+                amount_cfa, sub_duration_days, sub_period_enum = resolve_subscription_charge(
+                    tier_cfg, sub_period_enum
+                )
+            else:
+                sub_duration_days = BILLING_PERIOD_META[sub_period_enum]["duration_days"]
+
+        elif transaction_type == TransactionType.PPV_PURCHASE:
+            if not meta_id:
+                raise HTTPException(status_code=400, detail="Identifiant de publication PPV manquant")
+            post = db.query(Post).filter(
+                Post.id == meta_id,
+                Post.artist_id == artist_id,
+                Post.is_published == True,
+                Post.is_blocked != True,
+            ).first()
+            if not post:
+                raise HTTPException(status_code=404, detail="Publication PPV introuvable ou indisponible")
+            if post.visibility != Visibility.PPV or (post.price_cfa or 0.0) <= 0:
+                raise HTTPException(status_code=400, detail="Cette publication n'est pas en mode PPV payant")
+            already_bought = db.query(ContentPurchase).filter(
+                ContentPurchase.post_id == post.id,
+                ContentPurchase.fan_id == fan_id,
+            ).first()
+            if already_bought:
+                raise HTTPException(status_code=400, detail="Vous avez déjà acheté cette publication")
+            if float(amount_cfa or 0.0) < float(post.price_cfa):
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Montant insuffisant : le prix officiel de ce contenu PPV est de {int(post.price_cfa)} F CFA"
+                )
+            amount_cfa = float(post.price_cfa)
+
+        # Calcul 80% Créateur de Contenu / 20% Plateforme
         commission = amount_cfa * (settings.PLATFORM_COMMISSION_PERCENT / 100.0)
         net_artist = amount_cfa - commission
 
@@ -68,25 +133,49 @@ class MockPaymentGateway(BasePaymentGateway):
             net_artist_cfa=net_artist,
             status=txn_status,
             provider="mobile_money",
-            meta_info=meta_id
+            meta_info=f"{sub_tier_enum.value}:{sub_period_enum.value}" if sub_tier_enum else meta_id
         )
         db.add(txn)
 
         if txn_status == TransactionStatus.SUCCESSFUL:
             # 1. Traiter selon le type d'opération
-            if transaction_type == TransactionType.SUBSCRIPTION and meta_id:
-                # Création ou prolongation de l'abonnement 30 jours
-                end_date = datetime.utcnow() + timedelta(days=30)
+            if transaction_type == TransactionType.SUBSCRIPTION and sub_tier_enum:
+                now = datetime.utcnow()
+                existing_active = db.query(UserSubscription).filter(
+                    UserSubscription.fan_id == fan_id,
+                    UserSubscription.artist_id == artist_id,
+                    UserSubscription.tier == sub_tier_enum,
+                    UserSubscription.status == SubscriptionStatus.ACTIVE,
+                    UserSubscription.end_date > now,
+                ).order_by(UserSubscription.end_date.desc()).first()
+                base_start = existing_active.end_date if existing_active else now
+                end_date = base_start + timedelta(days=sub_duration_days)
                 sub = UserSubscription(
                     reference=self._generate_sub_ref(artist_id, fan_id),
                     fan_id=fan_id,
                     artist_id=artist_id,
-                    tier=SubscriptionTier(meta_id),
+                    tier=sub_tier_enum,
+                    billing_period=sub_period_enum.value,
+                    duration_days=sub_duration_days,
                     price_paid_cfa=amount_cfa,
                     status=SubscriptionStatus.ACTIVE,
+                    start_date=now,
                     end_date=end_date
                 )
                 db.add(sub)
+
+                # En cas d'upgrade vers un palier supérieur, couper auto_renew sur les paliers inférieurs actifs
+                tier_order = {SubscriptionTier.SIMPLE: 1, SubscriptionTier.VIP: 2, SubscriptionTier.SUPER_FAN: 3}
+                other_active = db.query(UserSubscription).filter(
+                    UserSubscription.fan_id == fan_id,
+                    UserSubscription.artist_id == artist_id,
+                    UserSubscription.tier != sub_tier_enum,
+                    UserSubscription.status == SubscriptionStatus.ACTIVE,
+                    UserSubscription.end_date > now,
+                ).all()
+                for prev_sub in other_active:
+                    if tier_order.get(prev_sub.tier, 0) < tier_order.get(sub_tier_enum, 0):
+                        prev_sub.auto_renew = False
 
             elif transaction_type == TransactionType.PPV_PURCHASE and meta_id:
                 # Déblocage de la publication unitaire
@@ -99,11 +188,15 @@ class MockPaymentGateway(BasePaymentGateway):
                 )
                 db.add(purchase)
 
+            elif transaction_type == TransactionType.LIVE_TICKET:
+                # Ticket live géré dans lives.py (LiveTicket)
+                pass
+
             elif transaction_type == TransactionType.TIP:
                 # Pourboire direct
                 pass
 
-            # 2. Alimenter le portefeuille de l'artiste (+80%)
+            # 2. Alimenter le portefeuille du créateur de contenu (+80%)
             wallet = db.query(ArtistWallet).filter(ArtistWallet.artist_id == artist_id).first()
             if not wallet:
                 wallet = ArtistWallet(
@@ -131,6 +224,13 @@ class MockPaymentGateway(BasePaymentGateway):
         destination_number: str,
         simulation_mode: str = "instant_completed"
     ) -> PayoutRequest:
+        artist = db.query(User).filter(User.id == artist_id).first()
+        if not artist or not artist.is_active or artist.kyc_status != KYCStatus.VERIFIED:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Seul un créateur de contenu actif et certifié (KYC validé) peut effectuer un retrait."
+            )
+
         if amount_cfa < settings.MIN_PAYOUT_AMOUNT:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -144,16 +244,19 @@ class MockPaymentGateway(BasePaymentGateway):
                 detail="Solde insuffisant pour effectuer ce retrait"
             )
 
-        # Déduire du solde disponible
-        wallet.available_balance_cfa -= amount_cfa
-        wallet.total_withdrawn_cfa += amount_cfa
-        wallet.updated_at = datetime.utcnow()
-
+        # Règle RG-A6 / RG-AD5 : Retrait >= 50 000 F CFA soumis à validation Super Admin
+        requires_admin_review = float(amount_cfa) >= PAYOUT_AUTO_APPROVAL_LIMIT_CFA
         payout_status = (
             PayoutStatus.COMPLETED
-            if simulation_mode == "instant_completed"
+            if (not requires_admin_review and simulation_mode == "instant_completed")
             else PayoutStatus.PENDING
         )
+
+        # Réserver immédiatement le solde disponible ; total_withdrawn_cfa est crédité uniquement à l'exécution effective
+        wallet.available_balance_cfa -= amount_cfa
+        if payout_status == PayoutStatus.COMPLETED:
+            wallet.total_withdrawn_cfa += amount_cfa
+        wallet.updated_at = datetime.utcnow()
 
         payout = PayoutRequest(
             reference=self._generate_payout_ref(artist_id),

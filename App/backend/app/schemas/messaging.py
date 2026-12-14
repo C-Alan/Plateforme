@@ -7,6 +7,9 @@ class MessageSend(BaseModel):
     content: Optional[str] = None
     message_type: str = "text" # "text", "voice_note", "image"
     media_url: Optional[str] = None
+    is_voice_note: Optional[bool] = False
+    voice_url: Optional[str] = None
+    duration_seconds: Optional[int] = None
 
 
 class MessageResponse(BaseModel):
@@ -29,6 +32,7 @@ class ConversationSummary(BaseModel):
     reference: str
     artist_id: str
     artist_name: Optional[str] = None
+    artist_verified: bool = False
     fan_id: str
     fan_name: Optional[str] = None
     fan_tier: Optional[str] = None # "vip", "super_fan"

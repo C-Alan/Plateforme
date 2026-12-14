@@ -5,6 +5,8 @@ import {
   Menu, X, Check, Eye, Heart
 } from 'lucide-react';
 import { useAudioPlayer } from './AudioPlayerContext';
+import PostCommentsSection from '../shared/PostCommentsSection';
+import VerifiedBadge, { isArtistVerified } from '../shared/VerifiedBadge';
 
 export default function ArtistProfileFanView({
   artist,
@@ -12,6 +14,7 @@ export default function ArtistProfileFanView({
   onBack,
   onUnlockPost,
   onSubscribeArtist,
+  onRequestService,
   onGoToVipChat,
   onGoToLives,
   currentFan
@@ -19,12 +22,14 @@ export default function ArtistProfileFanView({
   const [filterMode, setFilterMode] = useState('ALL'); // 'ALL' | 'NEW' | 'VIP' | 'PPV'
   const [bioExpanded, setBioExpanded] = useState(false);
   const [tipSuccess, setTipSuccess] = useState(null);
+  const [commentModalPost, setCommentModalPost] = useState(null);
+  const [commentCounts, setCommentCounts] = useState({});
   const { playTrack, currentTrack, isPlaying } = useAudioPlayer();
 
   if (!artist) {
     return (
       <div className="py-20 text-center text-gray-400">
-        <p className="text-sm">Aucun profil d'artiste sélectionné.</p>
+        <p className="text-sm">Aucun profil de créateur de contenu sélectionné.</p>
         <button
           onClick={onBack}
           className="mt-4 px-4 py-2 rounded-full bg-white/10 hover:bg-white/20 text-white text-xs font-bold"
@@ -35,55 +40,16 @@ export default function ArtistProfileFanView({
     );
   }
 
-  // Filtrer les publications de cet artiste
+  // Filtrer les publications réelles de ce créateur de contenu
   const artistPosts = useMemo(() => {
-    const raw = posts.filter(p =>
+    return posts.filter(p =>
       p.artist_id === artist.id ||
       p.artist_id === artist.artist_id ||
       p.artist_name?.toLowerCase() === artist.stage_name?.toLowerCase()
     );
-
-    // Si l'artiste n'a pas encore de posts dans la base, générer les exclusivités de vitrine
-    if (raw.length === 0) {
-      return [
-        {
-          id: `${artist.id || 'art'}_post_1`,
-          title: 'Session Studio Minuit & Maquette',
-          caption: 'Découvrez les premières prises de voix brutes enregistrées en exclusivité.',
-          content_type: 'music',
-          visibility: 'subscribers',
-          media_url: artist.portrait_url || 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=800',
-          artist_name: artist.stage_name,
-          tag: 'AUDIO'
-        },
-        {
-          id: `${artist.id || 'art'}_post_2`,
-          title: 'Teaser & Clip Exclusif 4K',
-          caption: 'Avant-première réservée aux membres de la communauté CDAR.',
-          content_type: 'video',
-          visibility: 'free',
-          media_url: artist.portrait_url || 'https://images.unsplash.com/photo-1516450360452-9312f5e86fc7?w=800',
-          artist_name: artist.stage_name,
-          tag: 'VIDÉO'
-        },
-        {
-          id: `${artist.id || 'art'}_post_3`,
-          title: 'Coulisses & Balances de Tournée',
-          caption: 'Moments intimes avant de monter sur scène.',
-          content_type: 'video',
-          visibility: 'ppv',
-          price_cfa: 2000,
-          media_url: artist.portrait_url || 'https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=800',
-          artist_name: artist.stage_name,
-          tag: 'BACKSTAGE'
-        }
-      ];
-    }
-
-    return raw;
   }, [posts, artist]);
 
-  // Appliquer le filtre (new, up to / vip, etc.)
+  // Appliquer le filtre (new, vip, ppv, music, video)
   const filteredPosts = useMemo(() => {
     if (filterMode === 'NEW') {
       return [...artistPosts].slice(0, 3);
@@ -94,10 +60,16 @@ export default function ArtistProfileFanView({
     if (filterMode === 'PPV') {
       return artistPosts.filter(p => p.visibility === 'ppv');
     }
+    if (filterMode === 'MUSIC') {
+      return artistPosts.filter(p => ['music', 'podcast'].includes(p.content_type?.toLowerCase()));
+    }
+    if (filterMode === 'VIDEO') {
+      return artistPosts.filter(p => p.content_type?.toLowerCase() === 'video');
+    }
     return artistPosts;
   }, [artistPosts, filterMode]);
 
-  // Image Hero de l'artiste (grande carte arrondie)
+  // Image Hero du créateur de contenu (grande carte arrondie)
   const heroImage = artist.hero_image || artist.portrait_url || artist.avatar_url || 'https://images.unsplash.com/photo-1516450360452-9312f5e86fc7?w=1200';
 
   return (
@@ -160,7 +132,7 @@ export default function ArtistProfileFanView({
           {bioExpanded && (
             <div className="pt-2.5 pb-1 space-y-2 text-xs text-slate-600 dark:text-gray-300 leading-relaxed animate-in fade-in duration-200">
               <p>
-                {artist.bio || `Artiste certifié CDAR — Origine Côte d'Ivoire. Tous droits de diffusion réservés.`}
+                {artist.bio || `Créateur de Contenu certifié CDAR — Origine Côte d'Ivoire. Tous droits de diffusion réservés.`}
               </p>
               <div className="flex items-center gap-3 text-[10px] font-mono text-gray-500 pt-1">
                 <span>CERTIFICATION : {artist.kyc_status === 'verified' ? 'VÉRIFIÉ KYC ✓' : 'CDAR CERTIFIED'}</span>
@@ -180,11 +152,13 @@ export default function ArtistProfileFanView({
           />
           <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-black/10"></div>
 
-          {/* Badge Vérifié discret en haut à droite */}
-          <div className="absolute top-4 right-4 bg-black/40 backdrop-blur-md rounded-full px-3 py-1 border border-white/20 flex items-center gap-1.5 text-white text-[10px] font-mono">
-            <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-            <span className="font-bold">OFFICIAL</span>
-          </div>
+          {/* Badge Vérifié officiel en haut à droite */}
+          {isArtistVerified(artist) && (
+            <div className="absolute top-4 right-4 bg-[#120A20]/75 backdrop-blur-md rounded-full px-3 py-1 border border-amber-400/45 flex items-center gap-1.5 text-amber-100 text-[10px] font-mono shadow-lg">
+              <VerifiedBadge verified size="xs" />
+              <span className="font-bold">CERTIFIÉ CDAR</span>
+            </div>
+          )}
 
           {/* Bouton retour tactile flottant sur l'image */}
           <button
@@ -196,17 +170,21 @@ export default function ArtistProfileFanView({
           </button>
         </div>
 
-        {/* 5. TITRE ÉDITORIAL & MÉTADONNÉES DE L'ARTISTE */}
+        {/* 5. TITRE ÉDITORIAL & MÉTADONNÉES DU CRÉATEUR DE CONTENU */}
         <div className="flex items-start justify-between px-1 pt-1">
           <div className="space-y-0.5">
             {/* Tag Catégorie en haut (ex: HIGH-HEEL -> RAP IVOIRE) */}
             <p className="text-[10px] font-extrabold uppercase tracking-widest text-gray-500 font-mono">
               {artist.category ? artist.category.toUpperCase() : 'RAP IVOIRE • CRÉATEUR'}
             </p>
-            {/* Nom en grand titre gras (ex: Fabric Slingback Shoes -> Didi B) */}
-            <h1 className="text-xl sm:text-2xl font-black text-slate-950 dark:text-white uppercase tracking-tight font-sans leading-tight">
-              {artist.stage_name}
-            </h1>
+            {/* Nom en grand titre gras avec badge certification */}
+            <div className="flex items-center gap-2 flex-wrap">
+              <h1 className="text-xl sm:text-2xl font-black text-slate-950 dark:text-white uppercase tracking-tight font-sans leading-tight">
+                {artist.stage_name}
+              </h1>
+              <VerifiedBadge artist={artist} size="lg" />
+              <VerifiedBadge artist={artist} variant="pill" size="xs" />
+            </div>
           </div>
 
           {/* Micro-texte technique à droite */}
@@ -215,9 +193,41 @@ export default function ArtistProfileFanView({
               EXCLUSIVE CONTENT
             </span>
             <span className="text-[9px] sm:text-[10px] font-extrabold text-slate-900 dark:text-white uppercase tracking-tight font-mono">
-              CDAR VERIFIED • {artistPosts.length} ITEMS
+              {isArtistVerified(artist) ? 'VALIDÉ PAR CDAR' : 'PROFIL CRÉATEUR DE CONTENU'} • {artistPosts.length} ITEMS
             </span>
           </div>
+        </div>
+
+        {/* 5B. TEMPS FORTS / STORY HIGHLIGHTS DU CRÉATEUR DE CONTENU */}
+        <div className="flex items-center gap-3.5 overflow-x-auto no-scrollbar py-1 px-1">
+          {[
+            { id: 'ALL', label: 'Tout', icon: Sparkles, ring: 'from-[#FF5500] via-pink-500 to-amber-400', count: artistPosts.length },
+            { id: 'NEW', label: 'Récents', icon: Eye, ring: 'from-amber-400 to-orange-500', count: Math.min(3, artistPosts.length) },
+            { id: 'MUSIC', label: 'Audio', icon: Music, ring: 'from-purple-500 to-pink-500', count: artistPosts.filter(p => ['music', 'podcast'].includes(p.content_type?.toLowerCase())).length },
+            { id: 'VIDEO', label: 'Vidéos', icon: Video, ring: 'from-rose-500 to-amber-500', count: artistPosts.filter(p => p.content_type?.toLowerCase() === 'video').length },
+            { id: 'VIP', label: 'VIP', icon: ShieldCheck, ring: 'from-yellow-400 to-amber-600', count: artistPosts.filter(p => p.visibility === 'subscribers').length },
+            { id: 'PPV', label: 'À la carte', icon: Lock, ring: 'from-emerald-400 to-teal-500', count: artistPosts.filter(p => p.visibility === 'ppv').length },
+          ].map((hl) => {
+            const HlIcon = hl.icon;
+            const active = filterMode === hl.id;
+            return (
+              <button
+                key={hl.id}
+                type="button"
+                onClick={() => setFilterMode(hl.id)}
+                className="flex flex-col items-center gap-1 flex-shrink-0 group"
+              >
+                <div className={`p-[2px] rounded-full bg-gradient-to-tr ${hl.ring} transition-transform ${active ? 'scale-110 shadow-md shadow-orange-500/25' : 'opacity-80 group-hover:opacity-100 group-hover:scale-105'}`}>
+                  <div className={`w-11 h-11 rounded-full flex items-center justify-center border-2 border-[#FAFBFD] dark:border-[#0D0D14] ${active ? 'bg-gradient-to-tr from-[#FF5500] to-[#FF8C00] text-white' : 'bg-white dark:bg-[#161622] text-slate-700 dark:text-gray-200'}`}>
+                    <HlIcon className="w-4 h-4" />
+                  </div>
+                </div>
+                <span className={`text-[10px] font-bold ${active ? 'text-[#FF7A00] font-black' : 'text-slate-600 dark:text-gray-400'}`}>
+                  {hl.label} ({hl.count})
+                </span>
+              </button>
+            );
+          })}
         </div>
 
         {/* 6. BARRE D'ACTIONS ET FILTRES PILULES (filters, new, up to, icon) */}
@@ -287,7 +297,7 @@ export default function ArtistProfileFanView({
                 const isVideo = post.content_type === 'video';
                 const isFree = post.visibility === 'free';
                 const isPPV = post.visibility === 'ppv';
-                const canView = post.can_view !== false;
+                const canView = post.is_locked !== undefined ? !post.is_locked : post.can_view !== false;
 
                 const mediaImage = post.teaser_media_url || post.media_url || heroImage;
                 const tagLabel = post.tag || (isMusic ? 'AUDIO' : isVideo ? 'VIDÉO' : isFree ? 'GRATUIT' : 'EXCLUSIF');
@@ -329,6 +339,20 @@ export default function ArtistProfileFanView({
 
                     {/* Dégradé sombre inférieur */}
                     <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/35 to-transparent"></div>
+
+                    {/* Bouton Commentaires en haut à gauche */}
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setCommentModalPost(post);
+                      }}
+                      className="absolute top-2.5 left-2.5 bg-black/65 hover:bg-black/85 backdrop-blur-md rounded-full px-2 py-1 border border-white/20 text-white text-[10px] font-bold flex items-center gap-1 transition-colors z-10"
+                      title="Commenter cette publication"
+                    >
+                      <MessageCircle className="w-3 h-3 text-amber-300" />
+                      <span>{commentCounts[post.id] ?? post.comments_count ?? 0}</span>
+                    </button>
 
                     {/* Badge Accès en haut */}
                     {!canView && (
@@ -374,25 +398,44 @@ export default function ArtistProfileFanView({
               Abonnement VIP à {artist.stage_name}
             </p>
             <p className="text-[10px] text-gray-400">
-              Dès {(artist.min_tier_price_cfa || 5000).toLocaleString('fr-FR')} F CFA / mois
+              Dès {(artist.min_tier_price_cfa || 5000).toLocaleString('fr-FR')} F/mois • Pass jour, trimestre (-10%) &amp; an (-20%)
             </p>
           </div>
 
-          <button
-            onClick={() => {
-              if (onSubscribeArtist) {
-                onSubscribeArtist({
-                  id: artist.artist_id || artist.id,
-                  stage_name: artist.stage_name,
-                  min_tier_price_cfa: artist.min_tier_price_cfa || 5000
-                });
-              }
-            }}
-            className="px-4 py-2 rounded-2xl bg-gradient-to-r from-orange-500 to-amber-500 text-slate-950 font-black text-xs shadow-glow-orange flex items-center gap-1.5 flex-shrink-0 hover:scale-105 active:scale-95 transition-transform"
-          >
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>S'abonner</span>
-          </button>
+          <div className="flex items-center gap-2 flex-shrink-0">
+            {onRequestService && (
+              <button
+                type="button"
+                onClick={() =>
+                  onRequestService({
+                    id: artist.artist_id || artist.id,
+                    stage_name: artist.stage_name,
+                    category: artist.category,
+                  })
+                }
+                className="px-3.5 py-2 rounded-2xl bg-purple-600/80 hover:bg-purple-500 text-white font-black text-xs flex items-center gap-1.5 transition-transform hover:scale-105 active:scale-95 border border-purple-400/40"
+              >
+                <Gift className="w-3.5 h-3.5" />
+                <span>Service</span>
+              </button>
+            )}
+
+            <button
+              onClick={() => {
+                if (onSubscribeArtist) {
+                  onSubscribeArtist({
+                    id: artist.artist_id || artist.id,
+                    stage_name: artist.stage_name,
+                    min_tier_price_cfa: artist.min_tier_price_cfa || 5000
+                  });
+                }
+              }}
+              className="px-4 py-2 rounded-2xl bg-gradient-to-r from-orange-500 to-amber-500 text-slate-950 font-black text-xs shadow-glow-orange flex items-center gap-1.5 flex-shrink-0 hover:scale-105 active:scale-95 transition-transform"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>S'abonner</span>
+            </button>
+          </div>
         </div>
 
         {/* 9. BOTTOM BAR (Catalogue & menu hamburger identiquement à Plateforme_View_Artist_Fan_0.png) */}
@@ -416,6 +459,47 @@ export default function ArtistProfileFanView({
         </div>
 
       </div>
+
+      {/* Modale de commentaires d'une publication */}
+      {commentModalPost && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-in fade-in duration-200"
+          onClick={() => setCommentModalPost(null)}
+        >
+          <div
+            className="w-full max-w-lg rounded-3xl overflow-hidden bg-white dark:bg-[#12121E] border border-slate-200 dark:border-white/15 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="p-4 flex items-center justify-between border-b border-slate-200 dark:border-white/10">
+              <div className="min-w-0 pr-3">
+                <span className="text-[10px] font-black uppercase tracking-wider text-amber-500 flex items-center gap-1">
+                  <span>{artist.stage_name}</span>
+                  <VerifiedBadge artist={artist} size="xs" />
+                </span>
+                <h3 className="text-sm font-black text-slate-900 dark:text-white truncate">
+                  {commentModalPost.title || 'Publication'}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCommentModalPost(null)}
+                className="w-8 h-8 rounded-full bg-slate-100 dark:bg-white/10 hover:bg-slate-200 dark:hover:bg-white/20 flex items-center justify-center text-slate-700 dark:text-white flex-shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <PostCommentsSection
+              postId={commentModalPost.id}
+              postArtistId={commentModalPost.artist_id || artist.artist_id || artist.id}
+              currentUser={currentFan}
+              onCountChange={(count) =>
+                setCommentCounts((prev) => ({ ...prev, [commentModalPost.id]: count }))
+              }
+            />
+          </div>
+        </div>
+      )}
 
     </div>
   );

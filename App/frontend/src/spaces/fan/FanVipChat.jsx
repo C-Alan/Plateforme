@@ -2,189 +2,171 @@ import React, { useState, useEffect, useRef } from 'react';
 import {
   MessageSquare, MessageCircle, Users, Lock, Sparkles, Send, Mic,
   Play, Pause, ShieldCheck, AlertCircle, Volume2, UserCheck, Heart,
-  Smile, Gift, Pin, Radio, Check, ChevronRight, Flame, Hash, Star
+  Smile, Gift, Pin, Radio, Check, ChevronRight, Flame, Hash, Star,
+  Shield, Trash2, AlertTriangle, Ban
 } from 'lucide-react';
 import {
   apiCheckMessagingEligibility, apiGetConversations,
-  apiGetConversationMessages, apiSendDirectMessage, apiSendTip, apiGetArtists
+  apiGetConversationMessages, apiSendDirectMessage, apiSendTip,
+  apiGetArtists, apiGetCommunities, apiJoinCommunity,
+  apiGetCommunityMessages, apiSendCommunityMessage,
+  apiDeleteCommunityMessage, apiModerateCommunityMember
 } from '../../api';
+import { useVoiceRecorder } from '../shared/useVoiceRecorder';
+import VerifiedBadge from '../shared/VerifiedBadge';
 
-export default function FanVipChat({ currentFan, onOpenSubscriptionModal, defaultArtistId }) {
-  // Onglet principal : 'artists' (Échanges Privés VIP 1-à-1) ou 'communities' (Communautés d'Artistes)
-  const [chatMode, setChatMode] = useState('artists');
+export default function FanVipChat({
+  currentFan,
+  onOpenSubscriptionModal,
+  defaultArtistId,
+  initialChatMode = 'artists',
+  initialCommunityId = null,
+}) {
+  // Onglet principal : 'artists' (Échanges Privés VIP 1-à-1) ou 'communities' (Communautés de Créateurs de Contenu)
+  const [chatMode, setChatMode] = useState(initialChatMode || 'artists');
 
   // ==========================================
   // ÉTAT POUR LA MESSAGERIE PRIVÉE (1-À-1)
   // ==========================================
-  const [artistsList, setArtistsList] = useState([
-    {
-      id: '73d85f29-42b1-49de-bce4-6a911195ccc1',
-      stage_name: 'Didi B Official',
-      category: 'Rap Ivoire',
-      avatar_url: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150',
-      is_online: true,
-      has_vip: true
-    },
-    {
-      id: '83e95f29-42b1-49de-bce4-6a911195ccc2',
-      stage_name: 'Josey',
-      category: 'Afro-Soul',
-      avatar_url: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150',
-      is_online: true,
-      has_vip: false
-    },
-    {
-      id: 'spec_suspect',
-      stage_name: 'Suspect 95',
-      category: 'Rap & Société',
-      avatar_url: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150',
-      is_online: false,
-      has_vip: false
-    },
-    {
-      id: 'spec_layo',
-      stage_name: 'Roseline Layo',
-      category: 'Variété Moderne',
-      avatar_url: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=150',
-      is_online: true,
-      has_vip: false
-    }
-  ]);
+  const [artistsList, setArtistsList] = useState([]);
 
-  const [selectedArtistId, setSelectedArtistId] = useState(defaultArtistId || '73d85f29-42b1-49de-bce4-6a911195ccc1');
+  const [selectedArtistId, setSelectedArtistId] = useState(defaultArtistId || '');
   const [eligibility, setEligibility] = useState(null);
   const [conversation, setConversation] = useState(null);
   const [messages, setMessages] = useState([]);
   const [textInput, setTextInput] = useState('');
-  const [loadingDirect, setLoadingDirect] = useState(true);
+  const [loadingDirect, setLoadingDirect] = useState(false);
 
-  // Enregistreur de note vocale
-  const [isRecordingVoice, setIsRecordingVoice] = useState(false);
-  const [recordDuration, setRecordDuration] = useState(0);
-  const [playingAudioId, setPlayingAudioId] = useState(null);
+  // Enregistreur de note vocale réel (MediaRecorder)
+  const {
+    isRecording: isRecordingVoice,
+    duration: recordDuration,
+    playingId: playingAudioId,
+    startRecording: startVoiceRecording,
+    cancelRecording: cancelVoiceRecording,
+    stopAndGetAudioDataUrl,
+    togglePlayback: toggleVoicePlayback,
+  } = useVoiceRecorder();
 
   // ==========================================
-  // ÉTAT POUR LES COMMUNAUTÉS D'ARTISTES
+  // ÉTAT POUR LES COMMUNAUTÉS DE CRÉATEURS DE CONTENU
   // ==========================================
-  const [communities, setCommunities] = useState([
-    {
-      id: 'comm_didib',
-      artist_id: '73d85f29-42b1-49de-bce4-6a911195ccc1',
-      artist_name: 'Didi B',
-      name: 'Le Cercle Didi B (Rap Ivoire Club)',
-      description: 'La communauté officielle des fans de Didi B. Exclusivités, avant-premières et discussions directes.',
-      avatar_url: 'https://images.unsplash.com/photo-1516450360452-9312f5e86fc7?w=200',
-      member_count: 1280,
-      online_count: 42,
-      pinned_message: {
-        author: 'Didi B',
-        text: '🔥 Bienvenue à tous dans le salon officiel ! Vos retours sur le son "Before History" sont fous. Ce soir session freestyle à 21h00.',
-        time: 'Épinglé aujourd\'hui'
-      },
-      messages: [
-        {
-          id: 'cm_1',
-          user_name: 'Koffi Rap',
-          user_role: 'vip',
-          badge: '💎 VIP',
-          content: 'Le dernier couplet de Didi B sur le morceau studio enregistré à minuit tourne en boucle dans ma playlist ! 🚀',
-          time: '12:45'
-        },
-        {
-          id: 'cm_2',
-          user_name: 'Amina S.',
-          user_role: 'super_fan',
-          badge: '⭐ Super Fan',
-          content: 'Qui sera présent au live acoustique de ce soir ? Les places VIP valent vraiment le coup !',
-          time: '12:48'
-        },
-        {
-          id: 'cm_3',
-          user_name: 'Didi B Official',
-          user_role: 'artist',
-          badge: '👑 Artiste Officiel',
-          content: 'Merci pour toute la force la famille ! Je lis tous vos messages ici, continuez à envoyer vos avis.',
-          time: '12:52'
-        },
-        {
-          id: 'cm_4',
-          user_name: 'Yao Marc',
-          user_role: 'fan',
-          badge: 'Fan',
-          content: 'Force à toi champion ! On est ensemble depuis le début ! 🔥',
-          time: '13:01'
-        }
-      ]
-    },
-    {
-      id: 'comm_josey',
-      artist_id: '83e95f29-42b1-49de-bce4-6a911195ccc2',
-      artist_name: 'Josey',
-      name: 'Josey VIP Lounge & Acoustique',
-      description: 'Espace d\'échange des admirateurs de Josey. Secrets vocaux, acoustiques et actualités des concerts.',
-      avatar_url: 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=200',
-      member_count: 890,
-      online_count: 18,
-      pinned_message: {
-        author: 'Josey',
-        text: '✨ Mes précieux mélomanes, une nouvelle session acoustique intime piano-voix arrive très bientôt pour vous.',
-        time: 'Épinglé hier'
-      },
-      messages: [
-        {
-          id: 'cm_j1',
-          user_name: 'Fatou Diallo',
-          user_role: 'vip',
-          badge: '💎 VIP',
-          content: 'La pureté de la voix de Josey donne des frissons... Hâte pour la prochaine session acoustique !',
-          time: '11:15'
-        },
-        {
-          id: 'cm_j2',
-          user_name: 'Josey',
-          user_role: 'artist',
-          badge: '👑 Artiste Officiel',
-          content: 'Merci infiniment Fatou, c\'est grâce à votre écoute et votre amour que la magie opère ❤️',
-          time: '11:22'
-        }
-      ]
-    },
-    {
-      id: 'comm_general',
-      artist_id: null,
-      artist_name: 'CDAR Creators',
-      name: 'Backstage & Tournée Générale CDAR',
-      description: 'Le carrefour de toute la communauté des fans de musique africaine. Débats, découvertes et partages.',
-      avatar_url: 'https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=200',
-      member_count: 2450,
-      online_count: 76,
-      pinned_message: {
-        author: 'Équipe CDAR',
-        text: '🎉 Découvrez les nouvelles sorties de la semaine dans l\'onglet Découverte !',
-        time: 'Épinglé'
-      },
-      messages: [
-        {
-          id: 'cm_g1',
-          user_name: 'Ibrahim Touré',
-          user_role: 'vip',
-          badge: '💎 VIP',
-          content: 'La plateforme a vraiment révolutionné l\'accès aux inédits des artistes ouest-africains.',
-          time: '10:05'
-        }
-      ]
+  const [communities, setCommunities] = useState([]);
+
+  const [selectedCommunityId, setSelectedCommunityId] = useState(initialCommunityId || '');
+
+  useEffect(() => {
+    if (initialChatMode) {
+      setChatMode(initialChatMode);
     }
-  ]);
-
-  const [selectedCommunityId, setSelectedCommunityId] = useState('comm_didib');
+    if (initialCommunityId) {
+      setChatMode('communities');
+      setSelectedCommunityId(initialCommunityId);
+    }
+  }, [initialChatMode, initialCommunityId]);
   const [communityTextInput, setCommunityTextInput] = useState('');
+  const [showCommModDrawer, setShowCommModDrawer] = useState(false);
   const [tipSuccess, setTipSuccess] = useState(null);
 
   const messagesEndRef = useRef(null);
   const communityEndRef = useRef(null);
 
+  // Charger les vrais créateurs de contenu vérifiés et les communautés actives depuis le backend
+  const refreshCommunities = async (keepSelection = true) => {
+    try {
+      const comms = await apiGetCommunities();
+      if (Array.isArray(comms) && comms.length > 0) {
+        const mappedComms = comms.map((c) => {
+          const pinnedAnn = c.announcements?.[0];
+          const persistedMsgs = Array.isArray(c.messages) ? c.messages : [];
+          const annFallback = (c.announcements || []).map((a) => ({
+            id: `ann_${a.id}`,
+            user_name: c.artist_name || 'Créateur de Contenu',
+            user_role: 'artist',
+            badge: `${c.badge_icon || '👑'} Annonce Officielle`,
+            content: `${a.title} — ${a.content}`,
+            time: new Date(a.created_at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
+          }));
+          const finalMessages =
+            persistedMsgs.length > 0
+              ? persistedMsgs
+              : annFallback.length > 0
+                ? annFallback
+                : [{
+                    id: `welcome_${c.id}`,
+                    user_name: c.artist_name,
+                    user_role: 'artist',
+                    badge: `${c.badge_icon || '👑'} Créateur de Contenu`,
+                    content: c.welcome_message || `Bienvenue dans ${c.name} !`,
+                    time: "Aujourd'hui"
+                  }];
+          return {
+            id: c.id,
+            artist_id: c.artist_id,
+            artist_name: c.artist_name,
+            name: c.name,
+            description: c.description,
+            avatar_url: c.artist_avatar || 'https://images.unsplash.com/photo-1516450360452-9312f5e86fc7?w=200',
+            member_count: c.members_count || 1,
+            online_count: Math.max(1, c.members_count || 1),
+            is_member: c.is_member,
+            is_moderator: Boolean(c.is_moderator),
+            is_owner: Boolean(c.is_owner),
+            my_role: c.my_role,
+            my_status: c.my_status,
+            members: c.members || [],
+            pinned_message: pinnedAnn ? {
+              author: c.artist_name,
+              text: `${pinnedAnn.title} : ${pinnedAnn.content}`,
+              time: new Date(pinnedAnn.created_at).toLocaleDateString('fr-FR')
+            } : null,
+            messages: finalMessages
+          };
+        });
+        setCommunities(mappedComms);
+        if (!keepSelection) {
+          setSelectedCommunityId((prev) =>
+            prev && mappedComms.some((x) => x.id === prev) ? prev : mappedComms[0].id
+          );
+        } else {
+          setSelectedCommunityId((prev) => mappedComms.some((x) => x.id === prev) ? prev : mappedComms[0].id);
+        }
+      }
+    } catch {
+      // Ignore
+    }
+  };
+
+  useEffect(() => {
+    apiGetArtists().then((arts) => {
+      if (Array.isArray(arts) && arts.length > 0) {
+        const mapped = arts.map((a) => ({
+          id: a.id,
+          stage_name: a.stage_name,
+          category: a.category || 'Musique',
+          avatar_url: a.avatar_url || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150',
+          is_online: true,
+          has_vip: false
+        }));
+        setArtistsList(mapped);
+        if (!defaultArtistId) {
+          setSelectedArtistId((prev) => mapped.some((m) => m.id === prev) ? prev : mapped[0].id);
+        }
+      }
+    }).catch(() => {});
+
+    refreshCommunities(false);
+  }, [defaultArtistId]);
+
   // Charger les données de la messagerie 1-à-1
   const checkDirectEligibility = async (aId) => {
+    if (!aId) {
+      setEligibility(null);
+      setConversation(null);
+      setMessages([]);
+      setLoadingDirect(false);
+      return;
+    }
     setLoadingDirect(true);
     try {
       const elig = await apiCheckMessagingEligibility(aId).catch(() => ({ can_message: false, tier: 'none' }));
@@ -231,17 +213,6 @@ export default function FanVipChat({ currentFan, onOpenSubscriptionModal, defaul
     return () => clearInterval(interval);
   }, [conversation?.id, chatMode]);
 
-  // Chronomètre pour l'enregistrement vocal
-  useEffect(() => {
-    let timer;
-    if (isRecordingVoice) {
-      timer = setInterval(() => setRecordDuration(prev => prev + 1), 1000);
-    } else {
-      setRecordDuration(0);
-    }
-    return () => clearInterval(timer);
-  }, [isRecordingVoice]);
-
   // Envoi d'un message privé
   const handleSendDirectMessage = async (e) => {
     e.preventDefault();
@@ -253,81 +224,115 @@ export default function FanVipChat({ currentFan, onOpenSubscriptionModal, defaul
     try {
       const sent = await apiSendDirectMessage(selectedArtistId, {
         content: content,
-        is_voice_note: false
+        message_type: 'text'
       });
       setMessages(prev => [...prev, sent]);
       messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
     } catch (err) {
-      // Optimistic fallback si l'API est en simulation
-      const fallbackMsg = {
-        id: `local_${Date.now()}`,
-        sender_id: currentFan?.id,
-        content: content,
-        is_voice_note: false,
-        created_at: new Date().toISOString()
-      };
-      setMessages(prev => [...prev, fallbackMsg]);
-      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+      alert(err.message || "Erreur lors de l'envoi du message");
     }
   };
 
-  // Envoi d'une note vocale
+  // Envoi d'une note vocale réelle enregistrée au micro
   const handleSendVoiceNote = async () => {
-    setIsRecordingVoice(false);
-    const dur = recordDuration || 4;
+    const { dataUrl, durationSeconds } = await stopAndGetAudioDataUrl();
+    if (!dataUrl) {
+      alert("Aucun son capturé ou fichier audio trop volumineux.");
+      return;
+    }
 
     try {
       const sent = await apiSendDirectMessage(selectedArtistId, {
-        content: `Note vocale (${dur}s)`,
-        is_voice_note: true,
-        voice_url: "https://assets.cdar.ci/audio/voice-sample-fan.mp3",
-        duration_seconds: dur
+        content: `Note vocale (${durationSeconds}s)`,
+        message_type: 'voice_note',
+        media_url: dataUrl,
+        duration_seconds: durationSeconds
       });
       setMessages(prev => [...prev, sent]);
       messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
     } catch (err) {
-      const fallbackVoice = {
-        id: `voice_${Date.now()}`,
-        sender_id: currentFan?.id,
-        content: `Note vocale (${dur}s)`,
-        is_voice_note: true,
-        voice_url: "https://assets.cdar.ci/audio/voice-sample-fan.mp3",
-        duration_seconds: dur,
-        created_at: new Date().toISOString()
-      };
-      setMessages(prev => [...prev, fallbackVoice]);
-      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+      alert(err.message || "Erreur lors de l'envoi de la note vocale");
     }
   };
 
-  // Envoi d'un message dans la communauté d'artiste
-  const handleSendCommunityMessage = (e) => {
-    e.preventDefault();
-    if (!communityTextInput.trim()) return;
-
-    const newMsg = {
-      id: `cmsg_${Date.now()}`,
-      user_name: currentFan?.display_name || 'Fan CDAR',
-      user_role: 'vip',
-      badge: '💎 VIP',
-      content: communityTextInput.trim(),
-      time: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
-    };
-
-    setCommunities(prev => prev.map(c => {
-      if (c.id === selectedCommunityId) {
-        return {
-          ...c,
-          messages: [...c.messages, newMsg]
-        };
+  // Polling des messages communautaires réels
+  useEffect(() => {
+    if (chatMode !== 'communities' || !selectedCommunityId) return;
+    const interval = setInterval(async () => {
+      try {
+        const msgs = await apiGetCommunityMessages(selectedCommunityId);
+        if (Array.isArray(msgs) && msgs.length > 0) {
+          setCommunities((prev) =>
+            prev.map((c) => (c.id === selectedCommunityId ? { ...c, messages: msgs } : c))
+          );
+        }
+      } catch {
+        // Ignore
       }
-      return c;
-    }));
+    }, 4500);
+    return () => clearInterval(interval);
+  }, [chatMode, selectedCommunityId]);
 
+  // Envoi d'un message dans la communauté de créateur de contenu (persisté backend)
+  const handleSendCommunityMessage = async (e) => {
+    e.preventDefault();
+    if (!communityTextInput.trim() || !selectedCommunityId) return;
+    const content = communityTextInput.trim();
     setCommunityTextInput('');
-    setTimeout(() => {
-      communityEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-    }, 50);
+    try {
+      const sent = await apiSendCommunityMessage(selectedCommunityId, content);
+      setCommunities(prev => prev.map(c => {
+        if (c.id === selectedCommunityId) {
+          const existingNonDefault = (c.messages || []).filter((m) => !String(m.id).startsWith('welcome_') && !String(m.id).startsWith('ann_'));
+          return {
+            ...c,
+            messages: [...existingNonDefault, sent]
+          };
+        }
+        return c;
+      }));
+      setTimeout(() => {
+        communityEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+      }, 50);
+    } catch (err) {
+      setCommunityTextInput(content);
+      alert(err.message || "Impossible d'envoyer le message");
+    }
+  };
+
+  const handleDeleteCommunityMessage = async (messageId) => {
+    if (!selectedCommunityId || !messageId) return;
+    try {
+      await apiDeleteCommunityMessage(selectedCommunityId, messageId);
+      setCommunities((prev) =>
+        prev.map((c) =>
+          c.id === selectedCommunityId
+            ? {
+                ...c,
+                messages: c.messages.map((m) =>
+                  m.id === messageId
+                    ? { ...m, is_deleted: true, content: '[Message supprimé par un modérateur]' }
+                    : m
+                ),
+              }
+            : c
+        )
+      );
+    } catch (err) {
+      alert(err.message);
+    }
+  };
+
+  const handleModerateCommMember = async (memberId, payload) => {
+    if (!selectedCommunityId || !memberId) return;
+    try {
+      await apiModerateCommunityMember(selectedCommunityId, memberId, payload);
+      await refreshCommunities(true);
+      setTipSuccess('🛡️ Action de modération appliquée.');
+      setTimeout(() => setTipSuccess(null), 3000);
+    } catch (err) {
+      alert(err.message);
+    }
   };
 
   // Réaction emoji rapide dans la communauté
@@ -344,11 +349,10 @@ export default function FanVipChat({ currentFan, onOpenSubscriptionModal, defaul
         amount_cfa: 1000,
         payment_method: 'orange_money'
       });
-      setTipSuccess("✨ Pourboire de 1 000 F CFA envoyé avec succès à l'artiste !");
+      setTipSuccess("✨ Pourboire de 1 000 F CFA envoyé avec succès au créateur de contenu !");
       setTimeout(() => setTipSuccess(null), 3500);
     } catch (err) {
-      setTipSuccess("✨ Pourboire de 1 000 F CFA envoyé avec succès !");
-      setTimeout(() => setTipSuccess(null), 3500);
+      alert(err.message || "Erreur lors de l'envoi du pourboire");
     }
   };
 
@@ -366,7 +370,7 @@ export default function FanVipChat({ currentFan, onOpenSubscriptionModal, defaul
         </div>
       )}
 
-      {/* 1. SÉLECTEUR DE MODE DU CHAT (MES ARTISTES vs COMMUNAUTÉS) */}
+      {/* 1. SÉLECTEUR DE MODE DU CHAT (MES CRÉATEURS DE CONTENU vs COMMUNAUTÉS) */}
       <div className="glass-panel p-2 rounded-3xl border border-slate-200 dark:border-white/10 shadow-lg dark:shadow-xl flex gap-1.5 bg-white/90 dark:bg-[#0E0E18]/80 transition-colors">
         <button
           onClick={() => setChatMode('artists')}
@@ -376,7 +380,7 @@ export default function FanVipChat({ currentFan, onOpenSubscriptionModal, defaul
             }`}
         >
           <MessageCircle className="w-4 h-4 text-purple-400 dark:text-purple-300" />
-          <span>Mes Artistes (Privé VIP)</span>
+          <span>Mes Créateurs de Contenu (Privé VIP)</span>
         </button>
 
         <button
@@ -387,20 +391,20 @@ export default function FanVipChat({ currentFan, onOpenSubscriptionModal, defaul
             }`}
         >
           <Users className="w-4 h-4 text-orange-400 dark:text-orange-300" />
-          <span>Communautés d'Artistes</span>
+          <span>Communautés de Créateurs de Contenu</span>
         </button>
       </div>
 
       {/* ========================================================================= */}
-      {/* SECTION 1 : ÉCHANGES DIRECTS PRIVÉS AVEC LES ARTISTES (VIP 1-À-1)         */}
+      {/* SECTION 1 : ÉCHANGES DIRECTS PRIVÉS AVEC LES CRÉATEURS DE CONTENU (VIP 1-À-1)         */}
       {/* ========================================================================= */}
       {chatMode === 'artists' && (
         <div className="space-y-4">
 
-          {/* Barre de sélection rapide de l'artiste */}
+          {/* Barre de sélection rapide du créateur de contenu */}
           <div className="glass-panel p-3 rounded-2xl border border-slate-200 dark:border-white/10 overflow-x-auto no-scrollbar flex items-center gap-2.5 transition-colors">
             <span className="text-[10px] font-bold text-slate-500 dark:text-gray-400 uppercase font-mono px-1 flex-shrink-0">
-              Artistes :
+              Créateurs de Contenu :
             </span>
 
             {artistsList.map((art) => {
@@ -422,19 +426,26 @@ export default function FanVipChat({ currentFan, onOpenSubscriptionModal, defaul
                     )}
                   </div>
                   <span>{art.stage_name}</span>
+                  <VerifiedBadge artist={art} size="xs" />
                 </button>
               );
             })}
           </div>
 
           {/* Corps de la discussion Privée VIP */}
-          {loadingDirect ? (
+          {artistsList.length === 0 || !currentSelectedArtist ? (
+            <div className="rounded-3xl p-10 bg-[#14141E] border border-white/10 text-center space-y-2 text-xs text-gray-400">
+              <MessageSquare className="w-8 h-8 mx-auto text-purple-400/50" />
+              <p className="font-bold text-gray-200">Aucun créateur de contenu vérifié disponible pour le moment.</p>
+              <p>Dès qu'un créateur de contenu est validé par l'administration, vous pourrez échanger avec lui ici.</p>
+            </div>
+          ) : loadingDirect ? (
             <div className="h-[520px] rounded-3xl bg-[#14141E] border border-white/10 flex flex-col items-center justify-center text-gray-400 text-xs">
               <div className="w-8 h-8 border-2 border-purple-500 border-t-transparent rounded-full animate-spin mb-3"></div>
               <span>Vérification des privilèges de messagerie...</span>
             </div>
           ) : !eligibility?.can_message ? (
-            /* Cas où le fan n'est pas encore abonné VIP pour cet artiste */
+            /* Cas où le fan n'est pas encore abonné VIP pour ce créateur de contenu */
             <div className="relative overflow-hidden rounded-3xl p-8 bg-gradient-to-br from-[#1A1429] via-[#14121F] to-[#0D0B14] border border-purple-500/30 shadow-2xl text-center space-y-5">
               <div className="absolute top-0 right-0 w-80 h-40 bg-purple-600/15 blur-3xl pointer-events-none"></div>
 
@@ -476,7 +487,7 @@ export default function FanVipChat({ currentFan, onOpenSubscriptionModal, defaul
               </div>
 
               <button
-                onClick={onOpenSubscriptionModal}
+                onClick={() => onOpenSubscriptionModal && onOpenSubscriptionModal(currentSelectedArtist?.id)}
                 className="w-full sm:w-auto px-8 py-3.5 rounded-2xl bg-gradient-to-r from-purple-600 via-pink-600 to-amber-500 text-white font-black text-xs shadow-glow-purple hover:scale-105 transition-transform"
               >
                 Rejoindre le Cercle VIP de {currentSelectedArtist.stage_name}
@@ -499,9 +510,10 @@ export default function FanVipChat({ currentFan, onOpenSubscriptionModal, defaul
                   </div>
 
                   <div>
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1.5 flex-wrap">
                       <h3 className="text-sm font-black text-white">{currentSelectedArtist.stage_name}</h3>
-                      <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+                      <VerifiedBadge artist={currentSelectedArtist} size="sm" />
+                      <VerifiedBadge artist={currentSelectedArtist} variant="chip" size="xs" />
                     </div>
                     <p className="text-[10px] text-purple-300 font-bold flex items-center gap-1">
                       <span>Canal VIP Actif</span>
@@ -522,7 +534,7 @@ export default function FanVipChat({ currentFan, onOpenSubscriptionModal, defaul
                   <div className="text-center text-gray-500 text-xs py-16 space-y-2">
                     <MessageSquare className="w-8 h-8 mx-auto text-purple-400/50" />
                     <p className="font-bold text-gray-300">Votre salon privé avec {currentSelectedArtist.stage_name}</p>
-                    <p className="text-[11px] text-gray-500">Envoyez votre premier message ou une note vocale à l'artiste.</p>
+                    <p className="text-[11px] text-gray-500">Envoyez votre premier message ou une note vocale au créateur de contenu.</p>
                   </div>
                 ) : (
                   messages.map((msg) => {
@@ -541,14 +553,14 @@ export default function FanVipChat({ currentFan, onOpenSubscriptionModal, defaul
                         >
                           {!isMe && (
                             <span className="text-[10px] font-black text-purple-300 uppercase tracking-wider block">
-                              {currentSelectedArtist.stage_name} (Artiste)
+                              {currentSelectedArtist.stage_name} (Créateur de Contenu)
                             </span>
                           )}
 
-                          {msg.is_voice_note ? (
+                          {(msg.message_type === 'voice_note' || msg.is_voice_note) ? (
                             <div className="flex items-center gap-3 py-1">
                               <button
-                                onClick={() => setPlayingAudioId(playingAudioId === msg.id ? null : msg.id)}
+                                onClick={() => toggleVoicePlayback(msg.id, msg.media_url)}
                                 className="w-8 h-8 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center transition-transform active:scale-95 flex-shrink-0"
                               >
                                 {playingAudioId === msg.id ? (
@@ -560,14 +572,14 @@ export default function FanVipChat({ currentFan, onOpenSubscriptionModal, defaul
 
                               <div className="flex-1 space-y-1">
                                 <div className="flex items-center gap-1 h-3">
-                                  <span className="w-1 bg-white/80 rounded-full h-full animate-pulse"></span>
+                                  <span className={`w-1 bg-white/80 rounded-full h-full ${playingAudioId === msg.id ? 'animate-pulse' : ''}`}></span>
                                   <span className="w-1 bg-white/60 rounded-full h-2/3"></span>
                                   <span className="w-1 bg-white/90 rounded-full h-5/6"></span>
                                   <span className="w-1 bg-white/50 rounded-full h-1/2"></span>
                                   <span className="w-1 bg-white/70 rounded-full h-3/4"></span>
                                 </div>
                                 <span className="text-[9px] opacity-80 font-mono">
-                                  {msg.duration_seconds || 4}s • Note vocale
+                                  {msg.content || 'Note vocale'}
                                 </span>
                               </div>
                             </div>
@@ -600,7 +612,7 @@ export default function FanVipChat({ currentFan, onOpenSubscriptionModal, defaul
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
-                        onClick={() => setIsRecordingVoice(false)}
+                        onClick={cancelVoiceRecording}
                         className="px-2.5 py-1 text-[11px] text-gray-400 hover:text-white"
                       >
                         Annuler
@@ -626,7 +638,7 @@ export default function FanVipChat({ currentFan, onOpenSubscriptionModal, defaul
 
                     <button
                       type="button"
-                      onClick={() => setIsRecordingVoice(true)}
+                      onClick={startVoiceRecording}
                       className="p-2.5 rounded-xl bg-white/5 border border-white/10 text-gray-300 hover:text-purple-300 transition-all"
                       title="Enregistrer une note vocale"
                     >
@@ -651,12 +663,19 @@ export default function FanVipChat({ currentFan, onOpenSubscriptionModal, defaul
       )}
 
       {/* ========================================================================= */}
-      {/* SECTION 2 : COMMUNAUTÉS D'ARTISTES (SALONS DE GROUPES PUBLICS & VIP)      */}
+      {/* SECTION 2 : COMMUNAUTÉS DE CRÉATEURS DE CONTENU (SALONS DE GROUPES PUBLICS & VIP)      */}
       {/* ========================================================================= */}
       {chatMode === 'communities' && (
         <div className="space-y-4">
-
-          {/* Liste des communautés d'artistes accessibles */}
+          {communities.length === 0 || !currentCommunity ? (
+            <div className="rounded-3xl p-10 bg-[#12121E] border border-white/10 text-center space-y-2 text-xs text-gray-400">
+              <Users className="w-8 h-8 mx-auto text-orange-400/50" />
+              <p className="font-bold text-gray-200">Aucune communauté de créateur de contenu active pour le moment.</p>
+              <p>Les fan clubs créés par les créateurs de contenu vérifiés apparaîtront ici.</p>
+            </div>
+          ) : (
+            <>
+          {/* Liste des communautés de créateurs de contenu accessibles */}
           <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
             {communities.map((comm) => {
               const isSelected = comm.id === selectedCommunityId;
@@ -690,15 +709,20 @@ export default function FanVipChat({ currentFan, onOpenSubscriptionModal, defaul
           <div className="bg-[#12121E] rounded-3xl border border-white/10 flex flex-col h-[580px] shadow-2xl overflow-hidden">
 
             {/* Header Communauté */}
-            <div className="p-4 border-b border-white/10 bg-gradient-to-r from-orange-950/30 via-[#161625] to-[#12121E] flex items-center justify-between">
+            <div className="p-4 border-b border-white/10 bg-gradient-to-r from-orange-950/30 via-[#161625] to-[#12121E] flex items-center justify-between gap-2 flex-wrap">
               <div className="flex items-center gap-3">
                 <div className="w-11 h-11 rounded-2xl overflow-hidden border border-orange-500/40 shadow-md">
                   <img src={currentCommunity.avatar_url} alt="" className="w-full h-full object-cover" />
                 </div>
                 <div>
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-1.5 flex-wrap">
                     <h3 className="text-sm font-black text-white">{currentCommunity.name}</h3>
-                    <ShieldCheck className="w-3.5 h-3.5 text-amber-400" />
+                    <VerifiedBadge verified={Boolean(currentCommunity.artist_verified)} variant="chip" size="xs" />
+                    {currentCommunity.is_moderator && (
+                      <span className="px-2 py-0.5 rounded-full text-[9px] font-black bg-purple-600/40 text-purple-200 border border-purple-400/50 flex items-center gap-1">
+                        <Shield className="w-2.5 h-2.5" /> Modérateur
+                      </span>
+                    )}
                   </div>
                   <p className="text-[10px] text-gray-400 flex items-center gap-1">
                     <span>{currentCommunity.member_count} membres</span>
@@ -711,19 +735,139 @@ export default function FanVipChat({ currentFan, onOpenSubscriptionModal, defaul
                 </div>
               </div>
 
-              {/* Bouton Pourboire Artiste */}
-              {currentCommunity.artist_id && (
-                <button
-                  onClick={() => handleCommunityTip(currentCommunity.artist_id)}
-                  className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-amber-500/15 to-orange-500/15 hover:from-amber-500/25 hover:to-orange-500/25 text-amber-300 border border-amber-500/30 text-xs font-bold flex items-center gap-1 shadow-sm active:scale-95 transition-transform"
-                >
-                  <Gift className="w-3.5 h-3.5 text-amber-400" />
-                  <span className="hidden sm:inline">Pourboire</span>
-                </button>
-              )}
+              {/* Boutons Modération, Rejoindre & Pourboire Créateur de Contenu */}
+              <div className="flex items-center gap-2">
+                {(currentCommunity.is_moderator || currentCommunity.is_owner) && (
+                  <button
+                    type="button"
+                    onClick={() => setShowCommModDrawer((prev) => !prev)}
+                    className={`px-3 py-1.5 rounded-xl border text-xs font-black flex items-center gap-1 transition-all ${
+                      showCommModDrawer
+                        ? 'bg-purple-600 text-white border-purple-400'
+                        : 'bg-purple-500/15 hover:bg-purple-500/25 text-purple-200 border-purple-500/35'
+                    }`}
+                  >
+                    <Shield className="w-3.5 h-3.5" />
+                    <span>Modérer ({currentCommunity.members?.length || 0})</span>
+                  </button>
+                )}
+                {currentCommunity.id && !String(currentCommunity.id).startsWith('comm_') && !currentCommunity.is_member && (
+                  <button
+                    onClick={async () => {
+                      try {
+                        await apiJoinCommunity(currentCommunity.id);
+                        setCommunities(prev => prev.map(c => c.id === currentCommunity.id ? { ...c, is_member: true, member_count: (c.member_count || 0) + 1 } : c));
+                        setTipSuccess("✨ Vous avez rejoint la communauté !");
+                        setTimeout(() => setTipSuccess(null), 3000);
+                      } catch (err) {
+                        alert(err.message);
+                      }
+                    }}
+                    className="px-3 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 text-xs font-bold transition-colors"
+                  >
+                    + Rejoindre
+                  </button>
+                )}
+                {currentCommunity.artist_id && (
+                  <button
+                    onClick={() => handleCommunityTip(currentCommunity.artist_id)}
+                    className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-amber-500/15 to-orange-500/15 hover:from-amber-500/25 hover:to-orange-500/25 text-amber-300 border border-amber-500/30 text-xs font-bold flex items-center gap-1 shadow-sm active:scale-95 transition-transform"
+                  >
+                    <Gift className="w-3.5 h-3.5 text-amber-400" />
+                    <span className="hidden sm:inline">Pourboire</span>
+                  </button>
+                )}
+              </div>
             </div>
 
-            {/* Bannière Message Épinglé de l'artiste */}
+            {/* Tiroir Modération des Membres (Visible uniquement pour Modérateur / Créateur de Contenu) */}
+            {showCommModDrawer && (currentCommunity.is_moderator || currentCommunity.is_owner) && (
+              <div className="p-3.5 bg-[#0D0D18] border-b border-purple-500/30 max-h-52 overflow-y-auto space-y-2 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="font-black text-purple-200 flex items-center gap-1.5">
+                    <Shield className="w-3.5 h-3.5 text-purple-400" />
+                    Modération des membres de {currentCommunity.name}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowCommModDrawer(false)}
+                    className="text-gray-400 hover:text-white text-xs font-bold"
+                  >
+                    Fermer
+                  </button>
+                </div>
+
+                {(currentCommunity.members || []).filter((m) => m.user_id !== currentCommunity.artist_id).length === 0 ? (
+                  <p className="text-[11px] text-gray-500">Aucun autre membre à modérer.</p>
+                ) : (
+                  <div className="space-y-1.5">
+                    {(currentCommunity.members || [])
+                      .filter((m) => m.user_id !== currentCommunity.artist_id)
+                      .map((m) => {
+                        const isOtherMod = m.role === 'moderator';
+                        return (
+                          <div
+                            key={m.member_id}
+                            className="px-3 py-2 rounded-xl bg-white/5 border border-white/10 flex items-center justify-between gap-2"
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className="font-bold text-white truncate">{m.name}</span>
+                              {isOtherMod && (
+                                <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-purple-500/30 text-purple-200 font-bold">
+                                  🛡️ Mod
+                                </span>
+                              )}
+                              {m.status === 'warned' && (
+                                <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-bold">
+                                  ⚠️ ({m.warning_count})
+                                </span>
+                              )}
+                              {m.status === 'suspended' && (
+                                <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-rose-500/20 text-rose-300 font-bold">
+                                  🚫 Suspendu
+                                </span>
+                              )}
+                            </div>
+
+                            {(!isOtherMod || currentCommunity.is_owner) && (
+                              <div className="flex items-center gap-1 flex-shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => handleModerateCommMember(m.member_id, { add_warning: true })}
+                                  className="p-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/30 text-amber-300"
+                                  title="Avertir ce membre"
+                                >
+                                  <AlertTriangle className="w-3 h-3" />
+                                </button>
+                                {m.status === 'suspended' ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleModerateCommMember(m.member_id, { status: 'active' })}
+                                    className="px-2 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 text-[10px] font-bold"
+                                  >
+                                    Réintégrer
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleModerateCommMember(m.member_id, { status: 'suspended' })}
+                                    className="p-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/30 text-rose-300"
+                                    title="Suspendre de la communauté"
+                                  >
+                                    <Ban className="w-3 h-3" />
+                                  </button>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Bannière Message Épinglé du créateur de contenu */}
             {currentCommunity.pinned_message && (
               <div className="px-4 py-2 bg-gradient-to-r from-amber-500/10 via-orange-500/10 to-transparent border-b border-amber-500/20 flex items-start gap-2.5 text-xs">
                 <Pin className="w-3.5 h-3.5 text-amber-400 mt-0.5 flex-shrink-0" />
@@ -742,38 +886,63 @@ export default function FanVipChat({ currentFan, onOpenSubscriptionModal, defaul
             <div className="flex-1 overflow-y-auto p-4 space-y-3.5">
               {currentCommunity.messages.map((cmsg) => {
                 const isArtist = cmsg.user_role === 'artist';
-                const isMe = cmsg.user_name === currentFan?.display_name;
+                const isModMsg = cmsg.user_role === 'moderator';
+                const isMe =
+                  (cmsg.user_id && cmsg.user_id === currentFan?.id) ||
+                  cmsg.user_name === currentFan?.display_name;
+                const canDeleteThisMsg =
+                  (currentCommunity.is_moderator || currentCommunity.is_owner) &&
+                  !isArtist &&
+                  !cmsg.is_deleted &&
+                  !String(cmsg.id).startsWith('welcome_') &&
+                  !String(cmsg.id).startsWith('ann_');
 
                 return (
                   <div
                     key={cmsg.id}
                     className={`p-3 rounded-2xl space-y-1 ${isArtist
                       ? 'bg-gradient-to-r from-amber-950/40 via-orange-950/30 to-[#1A1A2A] border border-amber-500/40 shadow-lg'
-                      : isMe
-                        ? 'bg-orange-500/15 border border-orange-500/30 ml-8'
-                        : 'bg-white/5 border border-white/5'
+                      : isModMsg
+                        ? 'bg-purple-500/15 border border-purple-500/35'
+                        : isMe
+                          ? 'bg-orange-500/15 border border-orange-500/30 ml-8'
+                          : 'bg-white/5 border border-white/5'
                       }`}
                   >
                     <div className="flex items-center justify-between text-[11px]">
                       <div className="flex items-center gap-1.5">
-                        <span className={`font-black ${isArtist ? 'text-amber-300' : 'text-white'}`}>
+                        <span className={`font-black ${isArtist ? 'text-amber-300' : isModMsg ? 'text-purple-200' : 'text-white'}`}>
                           {cmsg.user_name}
                         </span>
                         <span className={`text-[9px] px-2 py-0.5 rounded-full font-bold font-mono ${isArtist
                           ? 'bg-amber-400 text-slate-950 font-black'
-                          : cmsg.user_role === 'super_fan'
-                            ? 'bg-pink-500/20 text-pink-300 border border-pink-500/30'
-                            : 'bg-purple-500/20 text-purple-300 border border-purple-500/30'
+                          : isModMsg
+                            ? 'bg-purple-600/50 text-purple-200 border border-purple-400/50 font-black'
+                            : cmsg.user_role === 'super_fan'
+                              ? 'bg-pink-500/20 text-pink-300 border border-pink-500/30'
+                              : 'bg-purple-500/20 text-purple-300 border border-purple-500/30'
                           }`}>
                           {cmsg.badge}
                         </span>
                       </div>
-                      <span className="text-[10px] text-gray-400 font-mono">
-                        {cmsg.time}
-                      </span>
+                      <div className="flex items-center gap-1.5">
+                        {canDeleteThisMsg && (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteCommunityMessage(cmsg.id)}
+                            className="p-1 rounded bg-white/5 hover:bg-rose-500/30 text-gray-400 hover:text-rose-300"
+                            title="Supprimer ce message"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                        )}
+                        <span className="text-[10px] text-gray-400 font-mono">
+                          {cmsg.time}
+                        </span>
+                      </div>
                     </div>
 
-                    <p className="text-xs text-gray-200 leading-relaxed">
+                    <p className={`text-xs leading-relaxed ${cmsg.is_deleted ? 'italic text-gray-500' : 'text-gray-200'}`}>
                       {cmsg.content}
                     </p>
                   </div>
@@ -784,44 +953,52 @@ export default function FanVipChat({ currentFan, onOpenSubscriptionModal, defaul
 
             {/* Barre de saisie communautaire avec réactions emojis */}
             <div className="p-3 border-t border-white/10 bg-black/40 space-y-2">
+              {currentCommunity.my_status === 'suspended' ? (
+                <div className="p-2.5 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs font-bold flex items-center gap-2">
+                  <Ban className="w-4 h-4 flex-shrink-0" />
+                  <span>Votre accès à l&apos;écriture dans cette communauté a été suspendu.</span>
+                </div>
+              ) : (
+                <>
+                  {/* Emojis rapides */}
+                  <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                    {['🔥', '❤️', '👏', '🎵', '🚀', '👑'].map((em) => (
+                      <button
+                        key={em}
+                        type="button"
+                        onClick={() => handleSendReaction(em)}
+                        className="w-7 h-7 rounded-xl bg-white/5 hover:bg-white/15 flex items-center justify-center text-sm transition-transform active:scale-90"
+                      >
+                        {em}
+                      </button>
+                    ))}
+                  </div>
 
-              {/* Emojis rapides */}
-              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-                {['🔥', '❤️', '👏', '🎵', '🚀', '👑'].map((em) => (
-                  <button
-                    key={em}
-                    type="button"
-                    onClick={() => handleSendReaction(em)}
-                    className="w-7 h-7 rounded-xl bg-white/5 hover:bg-white/15 flex items-center justify-center text-sm transition-transform active:scale-90"
-                  >
-                    {em}
-                  </button>
-                ))}
-              </div>
+                  {/* Formulaire d'envoi */}
+                  <form onSubmit={handleSendCommunityMessage} className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      placeholder={`Échanger avec la communauté de ${currentCommunity.artist_name || 'fans'}...`}
+                      value={communityTextInput}
+                      onChange={(e) => setCommunityTextInput(e.target.value)}
+                      className="flex-1 bg-white/5 border border-white/10 rounded-xl px-3.5 py-2.5 text-white text-xs placeholder-gray-500 focus:outline-none focus:border-orange-500"
+                    />
 
-              {/* Formulaire d'envoi */}
-              <form onSubmit={handleSendCommunityMessage} className="flex items-center gap-2">
-                <input
-                  type="text"
-                  placeholder={`Échanger avec la communauté de ${currentCommunity.artist_name || 'fans'}...`}
-                  value={communityTextInput}
-                  onChange={(e) => setCommunityTextInput(e.target.value)}
-                  className="flex-1 bg-white/5 border border-white/10 rounded-xl px-3.5 py-2.5 text-white text-xs placeholder-gray-500 focus:outline-none focus:border-orange-500"
-                />
-
-                <button
-                  type="submit"
-                  disabled={!communityTextInput.trim()}
-                  className="p-2.5 rounded-xl bg-gradient-to-r from-[#FF5500] to-[#FF8C00] text-white font-black text-xs hover:brightness-110 disabled:opacity-50 shadow-glow-orange"
-                >
-                  <Send className="w-4 h-4" />
-                </button>
-              </form>
-
+                    <button
+                      type="submit"
+                      disabled={!communityTextInput.trim()}
+                      className="p-2.5 rounded-xl bg-gradient-to-r from-[#FF5500] to-[#FF8C00] text-white font-black text-xs hover:brightness-110 disabled:opacity-50 shadow-glow-orange"
+                    >
+                      <Send className="w-4 h-4" />
+                    </button>
+                  </form>
+                </>
+              )}
             </div>
 
           </div>
-
+            </>
+          )}
         </div>
       )}
 

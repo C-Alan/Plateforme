@@ -193,7 +193,7 @@ export default function AdminLiveMonitoringTab() {
                 }`}
               >
                 <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-                  {/* Gauche : Infos Live & Artiste */}
+                  {/* Gauche : Infos Live & Créateur de Contenu */}
                   <div className="flex items-start sm:items-center gap-4">
                     <div className="relative">
                       <img

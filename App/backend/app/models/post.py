@@ -58,3 +58,49 @@ class ContentPurchase(Base):
     price_paid_cfa = Column(Float, nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow)
 
+
+class PostComment(Base):
+    """Commentaires des fans (et réponses du créateur de contenu) sur une publication"""
+    __tablename__ = "post_comments"
+
+    id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    post_id = Column(String(36), ForeignKey("posts.id"), nullable=False, index=True)
+    user_id = Column(String(36), ForeignKey("users.id"), nullable=False, index=True)
+    content = Column(Text, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class PostLike(Base):
+    """Likes persistants sur les publications de créateurs de contenu"""
+    __tablename__ = "post_likes"
+
+    id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    post_id = Column(String(36), ForeignKey("posts.id"), nullable=False, index=True)
+    user_id = Column(String(36), ForeignKey("users.id"), nullable=False, index=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class PostReport(Base):
+    """Signalement communautaire d'une publication par un fan"""
+    __tablename__ = "post_reports"
+
+    id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    post_id = Column(String(36), ForeignKey("posts.id"), nullable=False, index=True)
+    user_id = Column(String(36), ForeignKey("users.id"), nullable=False, index=True)
+    reason = Column(String(255), nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class PostView(Base):
+    """Vues, écoutes audio et visionnages vidéo enregistrés par utilisateur et publication"""
+    __tablename__ = "post_views"
+
+    id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    post_id = Column(String(36), ForeignKey("posts.id"), nullable=False, index=True)
+    artist_id = Column(String(36), ForeignKey("users.id"), nullable=False, index=True)
+    user_id = Column(String(36), ForeignKey("users.id"), nullable=False, index=True)
+    interaction_type = Column(String(30), default="view")  # view | listen | watch
+    view_count = Column(Integer, default=1, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    last_viewed_at = Column(DateTime, default=datetime.utcnow)
+

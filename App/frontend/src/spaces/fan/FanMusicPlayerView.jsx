@@ -5,8 +5,10 @@ import {
   Share2, Gift, ShieldCheck, Check, Radio, Flame, Star, ListMusic,
   Sliders, User, CornerDownRight, X
 } from 'lucide-react';
-import { apiSendTip } from '../../api';
+import { apiSendTip, apiTogglePostLike } from '../../api';
 import { useAudioPlayer } from './AudioPlayerContext';
+import PostCommentsSection from '../shared/PostCommentsSection';
+import VerifiedBadge from '../shared/VerifiedBadge';
 
 export default function FanMusicPlayerView({ 
   posts = [], 
@@ -50,175 +52,39 @@ export default function FanMusicPlayerView({
   const [tipSuccess, setTipSuccess] = useState(null);
   const [isTipModalOpen, setIsTipModalOpen] = useState(false);
 
-  // 2. Base de données des pistes musicales des artistes (fusionnant les posts réels et morceaux phares)
+  // 2. Pistes musicales réelles des créateurs de contenu provenant du backend
   const allTracks = useMemo(() => {
-    // Morceaux de référence haute-fidélité pour la scène musicale
-    const baseCuratedTracks = [
-      {
-        id: 'track-didib-01',
-        title: "Before History — Prémices",
-        artist_name: "Didi B",
-        artist_id: "artist-didib",
-        artist_avatar: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400",
-        category: "Afro-Rap",
-        cover_url: "https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=800",
-        duration: "03:45",
-        duration_seconds: 225,
-        loves: "14.2k",
-        played: "89.5k",
-        visibility: "subscribers",
-        is_exclusive: true,
-        is_acoustic: false,
-        price_cfa: 0,
-        audio_preview_url: "https://cdn.cdar.ci/audio/didib-before-history.mp3"
-      },
-      {
-        id: 'track-josey-01',
-        title: "Tout Laisse (Acoustic Unplugged)",
-        artist_name: "Josey",
-        artist_id: "artist-josey",
-        artist_avatar: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=400",
-        category: "Afro-Soul",
-        cover_url: "https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=800",
-        duration: "04:12",
-        duration_seconds: 252,
-        loves: "22.8k",
-        played: "124.0k",
-        visibility: "free",
-        is_exclusive: false,
-        is_acoustic: true,
-        price_cfa: 0,
-        audio_preview_url: "https://cdn.cdar.ci/audio/josey-tout-laisse.mp3"
-      },
-      {
-        id: 'track-suspect-01',
-        title: "Société Suspecte (Lab Beatmaking)",
-        artist_name: "Suspect 95",
-        artist_id: "artist-suspect95",
-        artist_avatar: "https://images.unsplash.com/photo-1522075469751-3a6694fb2f61?w=400",
-        category: "Rap Ivoire",
-        cover_url: "https://images.unsplash.com/photo-1598488035139-bdbb2231ce04?w=800",
-        duration: "03:18",
-        duration_seconds: 198,
-        loves: "18.5k",
-        played: "95.2k",
-        visibility: "free",
-        is_exclusive: false,
-        is_acoustic: false,
-        price_cfa: 0,
-        audio_preview_url: "https://cdn.cdar.ci/audio/suspect95-societe.mp3"
-      },
-      {
-        id: 'track-roseline-01',
-        title: "Mogo Fariman (Session Guitare Live)",
-        artist_name: "Roseline Layo",
-        artist_id: "artist-roseline",
-        artist_avatar: "https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=400",
-        category: "Variété Afro",
-        cover_url: "https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=800",
-        duration: "04:50",
-        duration_seconds: 290,
-        loves: "31.4k",
-        played: "165.8k",
-        visibility: "free",
-        is_exclusive: false,
-        is_acoustic: true,
-        price_cfa: 0,
-        audio_preview_url: "https://cdn.cdar.ci/audio/roseline-mogo-fariman.mp3"
-      },
-      {
-        id: 'track-fally-01',
-        title: "Mayday (Stade Live VIP Master)",
-        artist_name: "Fally Ipupa",
-        artist_id: "artist-fally",
-        artist_avatar: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=400",
-        category: "Rumba / Tokooos",
-        cover_url: "https://images.unsplash.com/photo-1516450360452-9312f5e86fc7?w=800",
-        duration: "05:05",
-        duration_seconds: 305,
-        loves: "45.1k",
-        played: "241.0k",
-        visibility: "ppv",
-        is_exclusive: true,
-        is_acoustic: false,
-        price_cfa: 1000,
-        audio_preview_url: "https://cdn.cdar.ci/audio/fally-mayday.mp3"
-      },
-      {
-        id: 'track-wizkid-01',
-        title: "Essence (Afrobeat Night Session)",
-        artist_name: "Wizkid",
-        artist_id: "artist-wizkid",
-        artist_avatar: "https://images.unsplash.com/photo-1522075469751-3a6694fb2f61?w=400",
-        category: "Afrobeat",
-        cover_url: "https://images.unsplash.com/photo-1501386761578-eac5c94b800a?w=800",
-        duration: "03:55",
-        duration_seconds: 235,
-        loves: "58.0k",
-        played: "310.4k",
-        visibility: "subscribers",
-        is_exclusive: true,
-        is_acoustic: false,
-        price_cfa: 0,
-        audio_preview_url: "https://cdn.cdar.ci/audio/wizkid-essence.mp3"
-      },
-      {
-        id: 'track-burna-01',
-        title: "City Boys (London Soundcheck Master)",
-        artist_name: "Burna Boy",
-        artist_id: "artist-burnaboy",
-        artist_avatar: "https://images.unsplash.com/photo-1492562080023-ab3db95bfbce?w=400",
-        category: "Afro-Fusion",
-        cover_url: "https://images.unsplash.com/photo-1506157786151-b8491531f063?w=800",
-        duration: "03:32",
-        duration_seconds: 212,
-        loves: "64.2k",
-        played: "420.0k",
-        visibility: "free",
-        is_exclusive: false,
-        is_acoustic: false,
-        price_cfa: 0,
-        audio_preview_url: "https://cdn.cdar.ci/audio/burna-cityboys.mp3"
-      }
-    ];
-
-    // Intégrer également les posts réels de type 'music' provenant du backend
-    const realMusicPosts = (posts || [])
-      .filter(p => p.content_type?.toLowerCase() === 'music')
+    return (posts || [])
+      .filter(p => ['music', 'podcast'].includes(p.content_type?.toLowerCase()))
       .map(p => ({
         id: `post-${p.id}`,
         title: p.title || "Titre Inédit",
-        artist_name: p.artist_name || "Artiste",
+        artist_name: p.artist_name || "Créateur de Contenu",
+        artist_verified: Boolean(p.artist_verified),
         artist_id: p.artist_id,
         artist_avatar: p.artist_avatar || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400",
         category: p.artist_category || "Musique",
-        cover_url: p.media_url || "https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=800",
-        duration: "03:40",
+        cover_url: p.teaser_media_url || p.artist_avatar || "https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=800",
+        duration: p.media_filesize || "Audio",
         duration_seconds: 220,
-        loves: "15.0k",
-        played: "62.0k",
+        loves: p.likes_count || 0,
+        is_liked: Boolean(p.is_liked),
+        played: "0",
         visibility: p.visibility || "free",
+        is_locked: p.is_locked,
         is_exclusive: p.visibility !== 'free',
         is_acoustic: p.title?.toLowerCase().includes('acoustique') || false,
         price_cfa: p.price_cfa || 0,
+        media_url: p.media_url,
+        audio_preview_url: p.media_url,
         post_obj: p
       }));
-
-    // Fusionner en évitant les doublons de titre
-    const combined = [...realMusicPosts];
-    baseCuratedTracks.forEach(cur => {
-      if (!combined.some(c => c.title.toLowerCase() === cur.title.toLowerCase())) {
-        combined.push(cur);
-      }
-    });
-
-    return combined;
   }, [posts]);
 
-  // 3. Filtrage dynamique selon l'artiste sélectionné et le genre
+  // 3. Filtrage dynamique selon le créateur de contenu sélectionné et le genre
   const filteredTracks = useMemo(() => {
     return allTracks.filter(track => {
-      // Filtre par artiste sélectionné
+      // Filtre par créateur de contenu sélectionné
       if (selectedArtistId && track.artist_id !== selectedArtistId) {
         return false;
       }
@@ -288,11 +154,19 @@ export default function FanMusicPlayerView({
     }
   };
 
-  const toggleLikeTrack = (trackId) => {
-    setLikedTracks(prev => ({
-      ...prev,
-      [trackId]: !prev[trackId]
-    }));
+  const toggleLikeTrack = async (trackId) => {
+    const rawId = typeof trackId === 'string' && trackId.startsWith('post-') ? trackId.slice(5) : trackId;
+    const trk = allTracks.find(t => t.id === trackId);
+    const currentLiked = likedTracks[trackId] !== undefined ? likedTracks[trackId] : Boolean(trk?.is_liked);
+    setLikedTracks(prev => ({ ...prev, [trackId]: !currentLiked }));
+    if (rawId) {
+      try {
+        const res = await apiTogglePostLike(rawId);
+        setLikedTracks(prev => ({ ...prev, [trackId]: Boolean(res?.is_liked) }));
+      } catch {
+        // Garde l'état local en cas d'échec
+      }
+    }
   };
 
   const handleQuickTip = async (artistId) => {
@@ -302,7 +176,7 @@ export default function FanMusicPlayerView({
         amount_cfa: 1000,
         payment_method: 'orange_money'
       });
-      setTipSuccess("✨ Pourboire de 1 000 F CFA envoyé avec succès à l'artiste !");
+      setTipSuccess("✨ Pourboire de 1 000 F CFA envoyé avec succès au créateur de contenu !");
       setTimeout(() => setTipSuccess(null), 3500);
       setIsTipModalOpen(false);
     } catch (err) {
@@ -350,7 +224,7 @@ export default function FanMusicPlayerView({
         <div className="p-5 sm:p-7 pb-3 border-b border-slate-200/80 dark:border-white/10 space-y-4">
           
           <div className="flex items-center justify-between">
-            {/* Profil utilisateur / Artiste & bouton retour */}
+            {/* Profil utilisateur / Créateur de Contenu & bouton retour */}
             <div className="flex items-center gap-3">
               {onBackToAllFeed ? (
                 <button
@@ -375,7 +249,7 @@ export default function FanMusicPlayerView({
                   <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse"></span>
                   <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white tracking-tight">
                     {selectedArtistId 
-                      ? `Musique • ${artists.find(a => a.id === selectedArtistId)?.stage_name || 'Artiste'}` 
+                      ? `Musique • ${artists.find(a => a.id === selectedArtistId)?.stage_name || 'Créateur de Contenu'}` 
                       : 'La Scène Musicale'
                     }
                   </h2>
@@ -395,7 +269,7 @@ export default function FanMusicPlayerView({
                     ? 'bg-rose-500 text-white border-rose-500 shadow-glow-orange'
                     : 'bg-white dark:bg-[#161622] border-slate-200 dark:border-white/15 text-slate-700 dark:text-gray-300 hover:border-slate-800 dark:hover:border-white shadow-sm'
                 }`}
-                title="Rechercher un son ou un artiste"
+                title="Rechercher un son ou un créateur de contenu"
               >
                 <Search className="w-4 h-4" />
               </button>
@@ -403,7 +277,7 @@ export default function FanMusicPlayerView({
               <button
                 onClick={() => setIsTipModalOpen(true)}
                 className="w-10 h-10 rounded-full bg-white dark:bg-[#161622] border border-slate-200 dark:border-white/15 flex items-center justify-center text-slate-700 dark:text-gray-300 hover:text-amber-500 shadow-sm transition-all"
-                title="Pourboire à l'artiste en cours"
+                title="Pourboire au créateur de contenu en cours"
               >
                 <Gift className="w-4 h-4 text-amber-500" />
               </button>
@@ -417,7 +291,7 @@ export default function FanMusicPlayerView({
                 type="text"
                 value={musicSearchQuery}
                 onChange={(e) => setMusicSearchQuery(e.target.value)}
-                placeholder="Rechercher par titre (Before History, Tout Laisse...), artiste..."
+                placeholder="Rechercher par titre (Before History, Tout Laisse...), créateur de contenu..."
                 className="w-full bg-white dark:bg-[#161622] border border-slate-300 dark:border-white/15 rounded-full px-5 py-2.5 text-xs text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:border-rose-500 shadow-inner"
               />
               {musicSearchQuery && (
@@ -499,6 +373,15 @@ export default function FanMusicPlayerView({
           </div>
         </div>
 
+        {/* ÉTAT VIDE SI AUCUN TITRE MUSICAL */}
+        {filteredTracks.length === 0 ? (
+          <div className="p-10 text-center space-y-2 text-xs text-slate-500 dark:text-gray-400">
+            <Music className="w-10 h-10 mx-auto text-rose-500/50" />
+            <p className="font-bold text-slate-800 dark:text-gray-200 text-sm">Aucun titre musical publié pour le moment.</p>
+            <p>Les morceaux et podcasts publiés par les créateurs de contenu vérifiés apparaîtront ici automatiquement.</p>
+          </div>
+        ) : (
+        <>
         {/* ========================================================================= */}
         {/* ÉCRAN 1 : NEW RELEASE VINYL CAROUSEL, PREVIEW & MOST PLAYED               */}
         {/* ========================================================================= */}
@@ -625,8 +508,9 @@ export default function FanMusicPlayerView({
               {/* Titre & Contrôles sous le Vinyle (Plateforme_Music_0) */}
               <div className="flex items-center justify-between pt-1 px-3">
                 <div className="space-y-0.5">
-                  <p className="text-xs font-bold text-slate-500 dark:text-gray-400">
-                    {currentTrack?.artist_name}
+                  <p className="text-xs font-bold text-slate-500 dark:text-gray-400 flex items-center gap-1">
+                    <span>{currentTrack?.artist_name}</span>
+                    <VerifiedBadge verified={currentTrack?.artist_verified} size="xs" />
                   </p>
                   <h4 className="text-sm sm:text-base font-black text-slate-900 dark:text-white truncate max-w-[220px]">
                     {currentTrack?.title}
@@ -735,8 +619,10 @@ export default function FanMusicPlayerView({
                         <h5 className="text-xs font-bold text-slate-900 dark:text-white truncate">
                           {trk.title}
                         </h5>
-                        <p className="text-[11px] text-slate-500 dark:text-gray-400 truncate">
-                          {trk.artist_name} • {trk.duration}
+                        <p className="text-[11px] text-slate-500 dark:text-gray-400 truncate flex items-center gap-1">
+                          <span className="truncate">{trk.artist_name}</span>
+                          <VerifiedBadge verified={trk.artist_verified} size="xs" />
+                          <span>• {trk.duration}</span>
                         </p>
                       </div>
                     </div>
@@ -800,8 +686,9 @@ export default function FanMusicPlayerView({
               {/* Métadonnées & Scrubber en superposition basse */}
               <div className="relative z-10 space-y-3 pt-6">
                 <div>
-                  <p className="text-xs font-bold text-rose-300">
-                    {currentTrack?.artist_name}
+                  <p className="text-xs font-bold text-rose-300 flex items-center gap-1">
+                    <span>{currentTrack?.artist_name}</span>
+                    <VerifiedBadge verified={currentTrack?.artist_verified} size="xs" />
                   </p>
                   <h3 className="text-lg sm:text-xl font-black text-white drop-shadow">
                     {currentTrack?.title}
@@ -899,7 +786,7 @@ export default function FanMusicPlayerView({
                           }
                         }}
                         className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-slate-100 dark:hover:bg-white/10 text-slate-400"
-                        title="Voir l'artiste"
+                        title="Voir le créateur de contenu"
                       >
                         <MoreHorizontal className="w-4 h-4" />
                       </button>
@@ -909,7 +796,19 @@ export default function FanMusicPlayerView({
               </div>
             </div>
 
-            {/* 2.3 SECTION "RECOMMENDED" */}
+            {/* 2.3 SECTION COMMENTAIRES SUR LE TITRE */}
+            {currentTrack?.post_obj?.id && (
+              <div className="rounded-2xl overflow-hidden border border-slate-200 dark:border-white/10">
+                <PostCommentsSection
+                  compact
+                  postId={currentTrack.post_obj.id}
+                  postArtistId={currentTrack.artist_id}
+                  currentUser={currentFan}
+                />
+              </div>
+            )}
+
+            {/* 2.4 SECTION "RECOMMENDED" */}
             <div className="space-y-3 pt-2">
               <h3 className="text-base font-black text-slate-900 dark:text-white tracking-tight">
                 Recommended
@@ -1070,8 +969,9 @@ export default function FanMusicPlayerView({
 
             {/* Métadonnées du titre en bas */}
             <div className="text-center space-y-1 pt-2">
-              <p className="text-xs font-bold text-slate-500 dark:text-gray-400">
-                {currentTrack?.artist_name}
+              <p className="text-xs font-bold text-slate-500 dark:text-gray-400 flex items-center justify-center gap-1">
+                <span>{currentTrack?.artist_name}</span>
+                <VerifiedBadge verified={currentTrack?.artist_verified} size="xs" />
               </p>
               <h4 className="text-base sm:text-lg font-black text-slate-900 dark:text-white">
                 {currentTrack?.title}
@@ -1118,7 +1018,21 @@ export default function FanMusicPlayerView({
               ))}
             </div>
 
+            {currentTrack?.post_obj?.id && (
+              <div className="rounded-2xl overflow-hidden border border-slate-200 dark:border-white/10">
+                <PostCommentsSection
+                  compact
+                  postId={currentTrack.post_obj.id}
+                  postArtistId={currentTrack.artist_id}
+                  currentUser={currentFan}
+                />
+              </div>
+            )}
+
           </div>
+        )}
+
+        </>
         )}
 
       </div>
@@ -1144,8 +1058,9 @@ export default function FanMusicPlayerView({
             </p>
 
             <button
-              onClick={() => handleQuickTip(currentTrack?.artist_id || 'artist-didib')}
-              className="w-full py-3 rounded-2xl bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600 text-slate-950 font-black text-xs shadow-glow-orange hover:opacity-95 active:scale-95 transition-all"
+              onClick={() => currentTrack?.artist_id && handleQuickTip(currentTrack.artist_id)}
+              disabled={!currentTrack?.artist_id}
+              className="w-full py-3 rounded-2xl bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600 text-slate-950 font-black text-xs shadow-glow-orange hover:opacity-95 active:scale-95 transition-all disabled:opacity-50"
             >
               Envoyer 1 000 F CFA
             </button>

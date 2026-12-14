@@ -5,7 +5,9 @@ import {
   ChevronDown, X, ShieldCheck, MoreHorizontal, MessageSquare,
   Gift, Sliders, Volume2, Maximize, CheckCircle2
 } from 'lucide-react';
-import { apiSendTip } from '../../api';
+import { apiSendTip, apiTogglePostLike, apiRecordPostView } from '../../api';
+import PostCommentsSection from '../shared/PostCommentsSection';
+import VerifiedBadge from '../shared/VerifiedBadge';
 
 export default function FanVideoPlayerView({
   posts = [],
@@ -48,175 +50,38 @@ export default function FanVideoPlayerView({
     { day: '19', weekday: 'Ven.', start: '21:00', end: '23:00', active: true, color: 'coral' },
   ]);
 
-  // 1. Base de données des vidéos et masterclasses exclusives des artistes
+  // 1. Vidéos réelles publiées par les créateurs de contenu provenant du backend
   const allVideos = useMemo(() => {
-    const baseCuratedVideos = [
-      {
-        id: 'vid-didib-masterclass',
-        title: "Masterclass Flow, Écriture & Business Musical",
-        subtitle: "Session intensive sur la construction d'une carrière indépendante",
-        artist_name: "Didi B",
-        artist_id: "artist-didib",
-        artist_avatar: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400",
-        category: "Masterclass",
-        type: "masterclass",
-        thumbnail_url: "https://images.unsplash.com/photo-1598488035139-bdbb2231ce04?w=800",
-        duration: "02h 15m",
-        resolution: "4K UHD",
-        views: "48.2k",
-        likes: "15.4k",
-        visibility: "ppv",
-        price_cfa: 5000,
-        chapters: ["1. Structure métrique du Rap Ivoire", "2. Enregistrement punchline", "3. Contrats & Droits d'auteur"]
-      },
-      {
-        id: 'vid-josey-vocale',
-        title: "Secrets de Technique Vocale & Respiration en Studio",
-        subtitle: "Échauffement, placement de voix et interprétation émotionnelle",
-        artist_name: "Josey",
-        artist_id: "artist-josey",
-        artist_avatar: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=400",
-        category: "Masterclass",
-        type: "masterclass",
-        thumbnail_url: "https://images.unsplash.com/photo-1516450360452-9312f5e86fc7?w=800",
-        duration: "45 min",
-        resolution: "1080p HD",
-        views: "36.8k",
-        likes: "12.1k",
-        visibility: "subscribers",
-        price_cfa: 0,
-        chapters: ["1. Respiration diaphragmatique", "2. Soutien vocal", "3. Maîtrise des vibes"]
-      },
-      {
-        id: 'vid-didib-teaser',
-        title: "Teaser Officiel & Making-Of — 'Before History'",
-        subtitle: "Immersion exclusive dans le processus créatif de l'album",
-        artist_name: "Didi B",
-        artist_id: "artist-didib",
-        artist_avatar: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400",
-        category: "Clip",
-        type: "clip",
-        thumbnail_url: "https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=800",
-        duration: "06 min",
-        resolution: "4K UHD",
-        views: "89.0k",
-        likes: "24.5k",
-        visibility: "free",
-        price_cfa: 0,
-        chapters: ["1. Teaser vidéo", "2. Interview coulisses"]
-      },
-      {
-        id: 'vid-suspect-lab',
-        title: "Composition d'un Banger Rap de A à Z au Lab",
-        subtitle: "Choix des samples 808, arrangement et mixage direct",
-        artist_name: "Suspect 95",
-        artist_id: "artist-suspect95",
-        artist_avatar: "https://images.unsplash.com/photo-1522075469751-3a6694fb2f61?w=400",
-        category: "Masterclass",
-        type: "masterclass",
-        thumbnail_url: "https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=800",
-        duration: "01h 10m",
-        resolution: "1080p HD",
-        views: "42.0k",
-        likes: "16.8k",
-        visibility: "free",
-        price_cfa: 0,
-        chapters: ["1. Création de la mélodie", "2. Batterie 808", "3. Enregistrement freestyle"]
-      },
-      {
-        id: 'vid-roseline-backstage',
-        title: "Répétition Générale & Coulisses de Loges — Tournée 2026",
-        subtitle: "Ce que les caméras n'ont pas montré avant l'entrée en scène",
-        artist_name: "Roseline Layo",
-        artist_id: "artist-roseline",
-        artist_avatar: "https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=400",
-        category: "Coulisses",
-        type: "backstage",
-        thumbnail_url: "https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=800",
-        duration: "52 min",
-        resolution: "1080p HD",
-        views: "55.4k",
-        likes: "19.3k",
-        visibility: "subscribers",
-        price_cfa: 0,
-        chapters: ["1. Raccord orchestre", "2. Loges et stylisme", "3. Entrée triomphale"]
-      },
-      {
-        id: 'vid-fally-tokooos',
-        title: "Concert Live Intégral — Stade des Martyrs",
-        subtitle: "Performance légendaire devant 60 000 spectateurs en fusion",
-        artist_name: "Fally Ipupa",
-        artist_id: "artist-fally",
-        artist_avatar: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=400",
-        category: "Concert",
-        type: "concert",
-        thumbnail_url: "https://images.unsplash.com/photo-1501386761578-eac5c94b800a?w=800",
-        duration: "01h 45m",
-        resolution: "4K UHD",
-        views: "112.0k",
-        likes: "38.9k",
-        visibility: "ppv",
-        price_cfa: 1500,
-        chapters: ["1. Intro symphonique", "2. Mayday live", "3. Final Tokooos"]
-      },
-      {
-        id: 'vid-burna-wembley',
-        title: "Live Stadium Experience — World Tour 4K",
-        subtitle: "Direction artistique, cuivres en direct et arrangements inédits",
-        artist_name: "Burna Boy",
-        artist_id: "artist-burnaboy",
-        artist_avatar: "https://images.unsplash.com/photo-1492562080023-ab3db95bfbce?w=400",
-        category: "Concert",
-        type: "concert",
-        thumbnail_url: "https://images.unsplash.com/photo-1506157786151-b8491531f063?w=800",
-        duration: "01h 20m",
-        resolution: "4K UHD",
-        views: "145.0k",
-        likes: "52.0k",
-        visibility: "free",
-        price_cfa: 0,
-        chapters: ["1. Entrée explosive", "2. City Boys live", "3. Répétition cuivres"]
-      }
-    ];
-
-    // Intégrer également les posts de type 'video' provenant de la base réelle
-    const realVideoPosts = (posts || [])
+    return (posts || [])
       .filter(p => p.content_type?.toLowerCase() === 'video')
       .map(p => ({
         id: `post-${p.id}`,
-        title: p.title || "Vidéo Exclusif",
+        title: p.title || "Vidéo Exclusive",
         subtitle: p.caption || "Contenu vidéo exclusif CDAR",
-        artist_name: p.artist_name || "Artiste Officiel",
+        artist_name: p.artist_name || "Créateur de Contenu Officiel",
+        artist_verified: Boolean(p.artist_verified),
         artist_id: p.artist_id,
         artist_avatar: p.artist_avatar || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400",
-        category: p.title?.toLowerCase().includes('masterclass') ? 'Masterclass' : 'Clip',
-        type: p.title?.toLowerCase().includes('masterclass') ? 'masterclass' : 'clip',
-        thumbnail_url: p.media_url || "https://images.unsplash.com/photo-1516450360452-9312f5e86fc7?w=800",
-        duration: "18 min",
-        resolution: "1080p HD",
-        views: "22.0k",
-        likes: "8.5k",
+        category: p.artist_category || 'Vidéo',
+        type: p.title?.toLowerCase().includes('concert') ? 'concert' : 'clip',
+        thumbnail_url: p.teaser_media_url || p.media_url || "https://images.unsplash.com/photo-1516450360452-9312f5e86fc7?w=800",
+        media_url: p.media_url,
+        is_locked: p.is_locked,
+        duration: p.media_filesize || "HD",
+        resolution: "HD",
+        views: "0",
+        likes: p.likes_count || 0,
+        is_liked: Boolean(p.is_liked),
         visibility: p.visibility || "free",
         price_cfa: p.price_cfa || 0,
-        post_obj: p,
-        chapters: ["1. Présentation", "2. Performance", "3. Conclusion"]
+        post_obj: p
       }));
-
-    // Éviter les doublons de titre
-    const combined = [...realVideoPosts];
-    baseCuratedVideos.forEach(cur => {
-      if (!combined.some(c => c.title.toLowerCase() === cur.title.toLowerCase())) {
-        combined.push(cur);
-      }
-    });
-
-    return combined;
   }, [posts]);
 
-  // 2. Filtrage dynamique selon l'artiste sélectionné, la catégorie et la recherche
+  // 2. Filtrage dynamique selon le créateur de contenu sélectionné, la catégorie et la recherche
   const filteredVideos = useMemo(() => {
     return allVideos.filter(vid => {
-      // Filtre par artiste sélectionné
+      // Filtre par créateur de contenu sélectionné
       if (selectedArtistId && vid.artist_id !== selectedArtistId) {
         return false;
       }
@@ -247,13 +112,26 @@ export default function FanVideoPlayerView({
     setSelectedVideoIndex(targetIdx >= 0 ? targetIdx : idx);
     setIsVideoPlaying(true);
     setVideoScreenTab('player_schedule');
+    const rawId = vid?.post_obj?.id || (typeof vid?.id === 'string' && vid.id.startsWith('post-') ? vid.id.slice(5) : vid?.id);
+    if (rawId && currentFan) {
+      apiRecordPostView(rawId, 'watch').catch(() => {});
+    }
   };
 
-  const handleToggleLike = (vidId) => {
-    setLikedVideos(prev => ({
-      ...prev,
-      [vidId]: !prev[vidId]
-    }));
+  const handleToggleLike = async (vidId) => {
+    if (!vidId) return;
+    const rawId = typeof vidId === 'string' && vidId.startsWith('post-') ? vidId.slice(5) : vidId;
+    const vid = allVideos.find(v => v.id === vidId);
+    const currentLiked = likedVideos[vidId] !== undefined ? likedVideos[vidId] : Boolean(vid?.is_liked);
+    setLikedVideos(prev => ({ ...prev, [vidId]: !currentLiked }));
+    if (rawId) {
+      try {
+        const res = await apiTogglePostLike(rawId);
+        setLikedVideos(prev => ({ ...prev, [vidId]: Boolean(res?.is_liked) }));
+      } catch {
+        // Garde l'état local en cas d'échec
+      }
+    }
   };
 
   const handleQuickTip = async (artistId) => {
@@ -263,7 +141,7 @@ export default function FanVideoPlayerView({
         amount_cfa: 1000,
         payment_method: 'orange_money'
       });
-      setTipSuccess("✨ Pourboire de 1 000 F CFA envoyé avec succès à l'artiste !");
+      setTipSuccess("✨ Pourboire de 1 000 F CFA envoyé avec succès au créateur de contenu !");
       setTimeout(() => setTipSuccess(null), 3500);
     } catch (err) {
       alert(err.message);
@@ -364,7 +242,7 @@ export default function FanVideoPlayerView({
             <div className="space-y-1">
               <h2 className="text-xl sm:text-2xl md:text-3xl font-black text-slate-900 dark:text-white tracking-tight leading-tight">
                 {selectedArtistId 
-                  ? `Vidéos & Masterclass • ${artists.find(a => a.id === selectedArtistId)?.stage_name || 'Artiste'}` 
+                  ? `Vidéos & Masterclass • ${artists.find(a => a.id === selectedArtistId)?.stage_name || 'Créateur de Contenu'}` 
                   : 'Vidéos & Masterclass Exclusives'
                 }
               </h2>
@@ -407,7 +285,7 @@ export default function FanVideoPlayerView({
                   type="text"
                   value={videoSearchQuery}
                   onChange={(e) => setVideoSearchQuery(e.target.value)}
-                  placeholder="Rechercher par titre (Flow, Studio, Palais...), artiste..."
+                  placeholder="Rechercher par titre (Flow, Studio, Palais...), créateur de contenu..."
                   className="w-full bg-white dark:bg-[#161622] border border-slate-300 dark:border-white/15 rounded-full px-5 py-2.5 text-xs text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:border-rose-500 shadow-inner"
                 />
                 {videoSearchQuery && (
@@ -443,10 +321,16 @@ export default function FanVideoPlayerView({
             </div>
 
             {/* ========================================================================= */}
-            {/* LISTE DES CARTES HORIZONTALES AVEC BOUTON "DO IT NOW" (Plateforme_Video_0) */}
+            {/* LISTE DES CARTES HORIZONTALES                                             */}
             {/* ========================================================================= */}
             <div className="space-y-4 pt-1">
-              {filteredVideos.map((vid, idx) => (
+              {filteredVideos.length === 0 ? (
+                <div className="p-10 text-center space-y-2 text-xs text-slate-500 dark:text-gray-400 rounded-3xl border border-slate-200 dark:border-white/10">
+                  <Video className="w-10 h-10 mx-auto text-rose-500/50" />
+                  <p className="font-bold text-slate-800 dark:text-gray-200 text-sm">Aucune vidéo publiée pour le moment.</p>
+                  <p>Les vidéos publiées par les créateurs de contenu vérifiés apparaîtront ici automatiquement.</p>
+                </div>
+              ) : filteredVideos.map((vid, idx) => (
                 <div
                   key={vid.id || idx}
                   className="rounded-[28px] bg-white dark:bg-[#161622] border border-slate-200/90 dark:border-white/10 p-3 sm:p-4 shadow-[0_10px_25px_rgba(0,0,0,0.04)] dark:shadow-none hover:shadow-lg transition-all flex flex-col sm:flex-row items-center gap-4 group"
@@ -486,8 +370,9 @@ export default function FanVideoPlayerView({
                   <div className="flex-1 w-full flex flex-col justify-between space-y-3">
                     <div className="space-y-1">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-[#FF4D6D]">
-                          {vid.category} • {vid.artist_name}
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-[#FF4D6D] inline-flex items-center gap-1">
+                          <span>{vid.category} • {vid.artist_name}</span>
+                          <VerifiedBadge verified={vid.artist_verified} size="xs" />
                         </span>
 
                         {vid.visibility !== 'free' ? (
@@ -544,7 +429,20 @@ export default function FanVideoPlayerView({
         {/* ========================================================================= */}
         {/* ÉCRAN 2 : LECTEUR VIDÉO AVEC BOUTON PLAY CORAIL & CALENDRIER/AGENDA       */}
         {/* ========================================================================= */}
-        {videoScreenTab === 'player_schedule' && (
+        {videoScreenTab === 'player_schedule' && !currentVideo && (
+          <div className="p-10 text-center space-y-3 text-xs text-slate-500 dark:text-gray-400">
+            <Video className="w-10 h-10 mx-auto text-rose-500/50" />
+            <p className="font-bold text-slate-800 dark:text-gray-200 text-sm">Aucune vidéo disponible pour la lecture.</p>
+            <button
+              onClick={() => setVideoScreenTab('catalog')}
+              className="px-4 py-2 rounded-xl bg-[#FF4D6D] text-white font-bold text-xs"
+            >
+              Retour au catalogue
+            </button>
+          </div>
+        )}
+
+        {videoScreenTab === 'player_schedule' && currentVideo && (
           <div className="p-5 sm:p-7 space-y-6">
             
             {/* Header supérieur Écran 2 avec bouton retour circulaire */}
@@ -558,14 +456,16 @@ export default function FanVideoPlayerView({
               </button>
 
               <div className="flex items-center gap-2">
-                <button
-                  onClick={() => handleQuickTip(currentVideo?.artist_id || 'artist-didib')}
-                  className="px-3 py-1.5 rounded-full bg-white dark:bg-[#161622] border border-slate-200 dark:border-white/10 text-xs font-bold text-amber-500 flex items-center gap-1 shadow-sm"
-                  title="Envoyer un pourboire à l'artiste"
-                >
-                  <Gift className="w-3.5 h-3.5 text-amber-500" />
-                  <span>Tip 1 000 F</span>
-                </button>
+                {currentVideo?.artist_id && (
+                  <button
+                    onClick={() => handleQuickTip(currentVideo.artist_id)}
+                    className="px-3 py-1.5 rounded-full bg-white dark:bg-[#161622] border border-slate-200 dark:border-white/10 text-xs font-bold text-amber-500 flex items-center gap-1 shadow-sm"
+                    title="Envoyer un pourboire au créateur de contenu"
+                  >
+                    <Gift className="w-3.5 h-3.5 text-amber-500" />
+                    <span>Tip 1 000 F</span>
+                  </button>
+                )}
 
                 <button
                   onClick={() => setVideoScreenTab('catalog')}
@@ -578,8 +478,10 @@ export default function FanVideoPlayerView({
 
             {/* Titre & Instructions Écran 2 (Plateforme_Video_0.png) */}
             <div className="space-y-1">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-[#FF4D6D]">
-                {currentVideo?.artist_name} • {currentVideo?.category}
+              <span className="text-[10px] font-bold uppercase tracking-wider text-[#FF4D6D] inline-flex items-center gap-1">
+                <span>{currentVideo?.artist_name}</span>
+                <VerifiedBadge verified={currentVideo?.artist_verified} size="xs" />
+                <span>• {currentVideo?.category}</span>
               </span>
               <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight">
                 {currentVideo?.title}
@@ -647,6 +549,17 @@ export default function FanVideoPlayerView({
                 </div>
               </div>
             </div>
+
+            {/* Commentaires des fans sur cette vidéo */}
+            {currentVideo?.post_obj?.id && (
+              <div className="rounded-2xl overflow-hidden border border-slate-200 dark:border-white/10">
+                <PostCommentsSection
+                  postId={currentVideo.post_obj.id}
+                  postArtistId={currentVideo.artist_id}
+                  currentUser={currentFan}
+                />
+              </div>
+            )}
 
             {/* Chapitres & Contenu de la séance */}
             {currentVideo?.chapters && (

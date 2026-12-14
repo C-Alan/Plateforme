@@ -1,0 +1,7 @@
+Password123!
+
+admin@cdar.ci
+fantest0@cdar.ci : Fan
+artistetest0@cdar.ci : Artist
+henocsoro13@gmail.com : Fan
+henosoro13@gmail.com : Artist

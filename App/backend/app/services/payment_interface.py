@@ -17,9 +17,10 @@ class BasePaymentGateway(ABC):
         payment_method: PaymentMethod,
         amount_cfa: float,
         meta_id: Optional[str] = None,
+        billing_period: Optional[Any] = None,
         simulation_mode: str = "instant_success"
     ) -> Transaction:
-        """Exécute ou simule un encaissement fan -> artiste"""
+        """Exécute ou simule un encaissement fan -> créateur de contenu"""
         pass
 
     @abstractmethod
@@ -32,6 +33,6 @@ class BasePaymentGateway(ABC):
         destination_number: str,
         simulation_mode: str = "instant_completed"
     ) -> Any:
-        """Exécute ou simule un versement plateforme -> artiste Mobile Money"""
+        """Exécute ou simule un versement plateforme -> créateur de contenu Mobile Money"""
         pass
 

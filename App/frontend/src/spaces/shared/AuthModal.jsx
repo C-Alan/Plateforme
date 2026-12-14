@@ -17,6 +17,7 @@ export default function AuthModal({ isOpen, onClose, onLoginSuccess }) {
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+  const [sessionLimitReached, setSessionLimitReached] = useState(false);
 
   // Champs Inscription Fan
   const [fanDisplayName, setFanDisplayName] = useState('');
@@ -25,7 +26,7 @@ export default function AuthModal({ isOpen, onClose, onLoginSuccess }) {
   const [fanCountry, setFanCountry] = useState('CI');
   const [fanPassword, setFanPassword] = useState('');
 
-  // Champs Inscription Complète Artiste
+  // Champs Inscription Complète Créateur de Contenu
   const [artistStageName, setArtistStageName] = useState('');
   const [artistRealName, setArtistRealName] = useState('');
   const [artistEmail, setArtistEmail] = useState('');
@@ -38,7 +39,7 @@ export default function AuthModal({ isOpen, onClose, onLoginSuccess }) {
   const [payoutMomoNumber, setPayoutMomoNumber] = useState('');
   const [idType, setIdType] = useState('cni'); // 'cni' | 'passeport' | 'permis' | 'carte_consulaire'
 
-  // Photos & Justificatifs Légaux de l'Artiste
+  // Photos & Justificatifs Légaux du Créateur de Contenu
   const [artistPhoto, setArtistPhoto] = useState(null); // DataURL
   const [idCardRecto, setIdCardRecto] = useState(null); // DataURL
   const [idCardVerso, setIdCardVerso] = useState(null); // DataURL
@@ -65,17 +66,35 @@ export default function AuthModal({ isOpen, onClose, onLoginSuccess }) {
     }
   };
 
+  const performLogin = async (replaceOldest = false) => {
+    setLoading(true);
+    setError(null);
+    setSessionLimitReached(false);
+    try {
+      const res = await apiLogin(login, password, replaceOldest);
+      localStorage.setItem('cdar_token', res.access_token);
+      onLoginSuccess(res);
+      onClose();
+    } catch (err) {
+      if (err.status === 409) {
+        setSessionLimitReached(true);
+      }
+      setError(err.message || "Erreur d'authentification");
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setLoading(true);
     setError(null);
+    setSessionLimitReached(false);
 
     try {
       if (mode === 'login') {
-        const res = await apiLogin(login, password);
-        localStorage.setItem('cdar_token', res.access_token);
-        onLoginSuccess(res);
-        onClose();
+        await performLogin(false);
+        return;
       } else {
         // Mode Inscription
         if (roleType === 'fan') {
@@ -100,14 +119,14 @@ export default function AuthModal({ isOpen, onClose, onLoginSuccess }) {
           onLoginSuccess(res);
           onClose();
         } else {
-          // Validation complète des informations de l'artiste
+          // Validation complète des informations du créateur de contenu
           if (!artistStageName.trim()) {
-            setError("Le nom de scène de l'artiste est obligatoire.");
+            setError("Le nom de scène du créateur de contenu est obligatoire.");
             setLoading(false);
             return;
           }
           if (!artistEmail.trim()) {
-            setError("L'adresse email officielle de l'artiste est obligatoire.");
+            setError("L'adresse email officielle du créateur de contenu est obligatoire.");
             setLoading(false);
             return;
           }
@@ -122,7 +141,7 @@ export default function AuthModal({ isOpen, onClose, onLoginSuccess }) {
             return;
           }
           if (!artistPhoto) {
-            setError("La photo de profil de l'artiste est obligatoire pour son dossier d'inscription.");
+            setError("La photo de profil du créateur de contenu est obligatoire pour son dossier d'inscription.");
             setLoading(false);
             return;
           }
@@ -192,7 +211,7 @@ export default function AuthModal({ isOpen, onClose, onLoginSuccess }) {
                 {mode === 'login' 
                   ? "Connexion Sécurisée CDAR" 
                   : roleType === 'artist' 
-                  ? "Dossier d'Inscription Artiste Créateur" 
+                  ? "Dossier d'Inscription Créateur de Contenu" 
                   : "Inscription Fan CDAR"}
               </h3>
               <p className="text-[11px] text-gray-400">Authentification chiffrée SSL 256-bit</p>
@@ -260,7 +279,7 @@ export default function AuthModal({ isOpen, onClose, onLoginSuccess }) {
                 }`}
               >
                 <Music className="w-3.5 h-3.5 text-orange-400" />
-                <span>Compte Artiste (Créateur)</span>
+                <span>Compte Créateur de Contenu</span>
               </button>
             </div>
           )}
@@ -300,6 +319,17 @@ export default function AuthModal({ isOpen, onClose, onLoginSuccess }) {
                     required
                   />
                 </div>
+
+                {sessionLimitReached && (
+                  <button
+                    type="button"
+                    disabled={loading}
+                    onClick={() => performLogin(true)}
+                    className="w-full py-2.5 px-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs transition-colors"
+                  >
+                    Déconnecter la session la plus ancienne et me connecter
+                  </button>
+                )}
               </div>
             )}
 
@@ -314,7 +344,7 @@ export default function AuthModal({ isOpen, onClose, onLoginSuccess }) {
                   </label>
                   <input
                     type="text"
-                    placeholder="Ex : Koffi Fan"
+                    placeholder="Votre nom ou pseudo"
                     value={fanDisplayName}
                     onChange={(e) => setFanDisplayName(e.target.value)}
                     className="w-full bg-[#0E0E16] border border-white/10 rounded-2xl px-4 py-2.5 text-white text-xs sm:text-sm focus:outline-none focus:border-[#FF7A00]"
@@ -329,7 +359,7 @@ export default function AuthModal({ isOpen, onClose, onLoginSuccess }) {
                     </label>
                     <input
                       type="email"
-                      placeholder="koffi@gmail.com"
+                      placeholder="votre@email.com"
                       value={fanEmail}
                       onChange={(e) => setFanEmail(e.target.value)}
                       className="w-full bg-[#0E0E16] border border-white/10 rounded-2xl px-4 py-2.5 text-white text-xs sm:text-sm focus:outline-none focus:border-[#FF7A00]"
@@ -388,7 +418,7 @@ export default function AuthModal({ isOpen, onClose, onLoginSuccess }) {
             )}
 
             {/* ========================================================= */}
-            {/* 3. CAS INSCRIPTION COMPLÈTE ARTISTE (INFORMATIONS DÉTAILLÉES) */}
+            {/* 3. CAS INSCRIPTION COMPLÈTE CRÉATEUR DE CONTENU (INFORMATIONS DÉTAILLÉES) */}
             {/* ========================================================= */}
             {mode === 'register' && roleType === 'artist' && (
               <div className="space-y-4">
@@ -407,7 +437,7 @@ export default function AuthModal({ isOpen, onClose, onLoginSuccess }) {
                       </label>
                       <input
                         type="text"
-                        placeholder="Ex : Didi B, Josey, Suspect 95..."
+                        placeholder="Votre nom de scène"
                         value={artistStageName}
                         onChange={(e) => setArtistStageName(e.target.value)}
                         className="w-full bg-[#0E0E16] border border-white/10 rounded-xl px-3.5 py-2 text-white text-xs sm:text-sm focus:outline-none focus:border-orange-500 font-bold"
@@ -421,7 +451,7 @@ export default function AuthModal({ isOpen, onClose, onLoginSuccess }) {
                       </label>
                       <input
                         type="text"
-                        placeholder="Ex : Bassa Zéréhoué"
+                        placeholder="Nom officiel (état civil)"
                         value={artistRealName}
                         onChange={(e) => setArtistRealName(e.target.value)}
                         className="w-full bg-[#0E0E16] border border-white/10 rounded-xl px-3.5 py-2 text-white text-xs sm:text-sm focus:outline-none focus:border-orange-500"
@@ -486,7 +516,7 @@ export default function AuthModal({ isOpen, onClose, onLoginSuccess }) {
                       </label>
                       <input
                         type="email"
-                        placeholder="contact@didib.ci"
+                        placeholder="contact@exemple.com"
                         value={artistEmail}
                         onChange={(e) => setArtistEmail(e.target.value)}
                         className="w-full bg-[#0E0E16] border border-white/10 rounded-xl px-3.5 py-2 text-white text-xs sm:text-sm focus:outline-none focus:border-orange-500 font-mono"
@@ -511,7 +541,7 @@ export default function AuthModal({ isOpen, onClose, onLoginSuccess }) {
 
                   <div>
                     <label className="block text-[11px] font-bold uppercase tracking-wider text-gray-300 mb-1">
-                      Mot de Passe de Connexion Artiste *
+                      Mot de Passe de Connexion Créateur de Contenu *
                     </label>
                     <input
                       type="password"
@@ -524,12 +554,12 @@ export default function AuthModal({ isOpen, onClose, onLoginSuccess }) {
                   </div>
                 </div>
 
-                {/* 3.3 Photo de Profil de l'Artiste */}
+                {/* 3.3 Photo de Profil du Créateur de Contenu */}
                 <div className="p-3.5 rounded-2xl bg-gradient-to-r from-orange-500/10 via-amber-500/5 to-transparent border border-orange-500/30 space-y-2">
                   <div className="flex items-center justify-between">
                     <span className="text-[11px] font-black text-amber-300 uppercase tracking-wider flex items-center gap-1.5">
                       <Camera className="w-4 h-4 text-orange-400" />
-                      <span>3. Photo de Profil de l'Artiste *</span>
+                      <span>3. Photo de Profil du Créateur de Contenu *</span>
                     </span>
                     <span className="text-[10px] font-bold text-orange-400/80 font-mono">OBLIGATOIRE</span>
                   </div>
@@ -549,7 +579,7 @@ export default function AuthModal({ isOpen, onClose, onLoginSuccess }) {
                     {artistPhoto ? (
                       <img 
                         src={artistPhoto} 
-                        alt="Aperçu artiste" 
+                        alt="Aperçu créateur de contenu" 
                         className="w-14 h-14 rounded-xl object-cover border-2 border-orange-500 shadow-md flex-shrink-0"
                       />
                     ) : (

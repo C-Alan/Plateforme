@@ -29,6 +29,8 @@ class PayoutResponse(BaseModel):
     operator: str
     destination_number: str
     status: PayoutStatus
+    admin_note: Optional[str] = None
+    reviewed_at: Optional[datetime] = None
     created_at: datetime
     processed_at: Optional[datetime] = None
 

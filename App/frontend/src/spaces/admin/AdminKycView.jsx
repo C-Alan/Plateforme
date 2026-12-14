@@ -2,9 +2,9 @@ import React, { useState, useEffect } from 'react';
 import {
   ShieldCheck, UserCheck, XCircle, CheckCircle2, Clock, DollarSign,
   Users, TrendingUp, History, Sparkles, Building, ChevronRight,
-  ShieldAlert, Radio, Trophy, EyeOff, User
+  ShieldAlert, Radio, Trophy, EyeOff, User, Briefcase, Bell
 } from 'lucide-react';
-import { apiGetPendingArtists, apiApproveArtist, apiRejectArtist, apiGetPlatformStats } from '../../api';
+import { apiGetPendingArtists, apiApproveArtist, apiRejectArtist, apiGetPlatformStats, apiGetAdminServiceRequests } from '../../api';
 
 import AdminContentModerationTab from './AdminContentModerationTab';
 import AdminLiveMonitoringTab from './AdminLiveMonitoringTab';
@@ -12,11 +12,15 @@ import AdminArtistRevenuesTab from './AdminArtistRevenuesTab';
 import AdminArtistRankingTab from './AdminArtistRankingTab';
 import AdminKycTab from './AdminKycTab';
 import AdminProfileSettingsView from './AdminProfileSettingsView';
+import AdminServicesMonitoringTab from './AdminServicesMonitoringTab';
+import AdminGovernanceTab from './AdminGovernanceTab';
+import { SidebarLayout } from '../../Layout';
 
-export default function AdminKycView({ currentUser, onUpdateCurrentUser }) {
-  const [activeTab, setActiveTab] = useState('moderation'); // 'moderation' | 'monitoring' | 'revenues' | 'ranking' | 'kyc' | 'stats'
+export default function AdminKycView({ currentUser, onUpdateCurrentUser, onLogout, theme = 'dark', setTheme }) {
+  const [activeTab, setActiveTab] = useState('moderation'); // 'moderation' | 'monitoring' | 'revenues' | 'ranking' | 'kyc' | 'services' | 'stats'
   const [pendingArtists, setPendingArtists] = useState([]);
   const [stats, setStats] = useState(null);
+  const [unreviewedServicesCount, setUnreviewedServicesCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [successMsg, setSuccessMsg] = useState(null);
 
@@ -24,10 +28,14 @@ export default function AdminKycView({ currentUser, onUpdateCurrentUser }) {
     setLoading(true);
     Promise.all([
       apiGetPendingArtists().catch(() => []),
-      apiGetPlatformStats().catch(() => null)
-    ]).then(([artists, statsData]) => {
+      apiGetPlatformStats().catch(() => null),
+      apiGetAdminServiceRequests().catch(() => null)
+    ]).then(([artists, statsData, srvData]) => {
       setPendingArtists(artists);
       setStats(statsData);
+      if (srvData && typeof srvData.unreviewed_count === 'number') {
+        setUnreviewedServicesCount(srvData.unreviewed_count);
+      }
     }).finally(() => setLoading(false));
   };
 
@@ -38,7 +46,7 @@ export default function AdminKycView({ currentUser, onUpdateCurrentUser }) {
   const handleApprove = async (artistId, name) => {
     try {
       await apiApproveArtist(artistId);
-      setSuccessMsg(`L'artiste ${name} a été certifié KYC avec succès ! Son profil est désormais actif.`);
+      setSuccessMsg(`Le créateur de contenu ${name} a été certifié KYC avec succès ! Son profil est désormais actif.`);
       loadData();
       setTimeout(() => setSuccessMsg(null), 4000);
     } catch (err) {
@@ -46,9 +54,9 @@ export default function AdminKycView({ currentUser, onUpdateCurrentUser }) {
     }
   };
 
-  const handleReject = async (artistId, name) => {
+  const handleReject = async (artistId, name, reason = null) => {
     try {
-      await apiRejectArtist(artistId);
+      await apiRejectArtist(artistId, reason);
       setSuccessMsg(`Dossier de candidature de ${name} rejeté.`);
       loadData();
       setTimeout(() => setSuccessMsg(null), 4000);
@@ -58,7 +66,25 @@ export default function AdminKycView({ currentUser, onUpdateCurrentUser }) {
   };
 
   return (
-    <div className="max-w-6xl mx-auto space-y-7 pb-24 px-2 sm:px-0">
+    <SidebarLayout
+      mobileTitle="Console Admin CDAR"
+      bottomPaddingClass="pb-24"
+      contentClassName="space-y-7"
+      sidebarProps={{
+        currentUser,
+        roleMode: 'admin',
+        adminActiveTab: activeTab,
+        onSelectAdminTab: setActiveTab,
+        adminStats: {
+          pendingKyc: pendingArtists.length,
+          unreviewedServices: unreviewedServicesCount,
+          activeLives: stats?.active_lives || 0,
+        },
+        theme,
+        setTheme,
+        onLogout,
+      }}
+    >
       {/* 1. Header Console Radiant */}
       <div className="relative overflow-hidden rounded-3xl p-5 sm:p-7 bg-gradient-to-r from-[#1E122A] via-[#161224] to-[#11111B] border border-purple-500/30 shadow-2xl">
         <div className="absolute top-0 right-0 w-80 h-40 bg-gradient-to-bl from-purple-500/20 via-pink-500/10 to-transparent blur-3xl pointer-events-none"></div>
@@ -82,6 +108,17 @@ export default function AdminKycView({ currentUser, onUpdateCurrentUser }) {
           </div>
 
           <div className="flex items-center gap-2 self-start sm:self-center flex-wrap">
+            <button
+              onClick={() => setActiveTab('services')}
+              className={`px-3 py-1.5 rounded-xl border text-xs font-black flex items-center gap-1.5 shadow-sm transition-all ${unreviewedServicesCount > 0
+                ? 'bg-rose-500/20 border-rose-500/45 text-rose-200 animate-pulse'
+                : 'bg-white/5 border-white/15 text-gray-300'
+                }`}
+            >
+              <Bell className="w-3.5 h-3.5" />
+              <span>{unreviewedServicesCount} Services à contrôler</span>
+            </button>
+
             <button
               onClick={() => setActiveTab('kyc')}
               className={`px-3 py-1.5 rounded-xl border text-xs font-black flex items-center gap-1.5 shadow-sm transition-all ${pendingArtists.length > 0
@@ -111,8 +148,8 @@ export default function AdminKycView({ currentUser, onUpdateCurrentUser }) {
         </div>
       )}
 
-      {/* 2. Navigation Onglets Principaux Fluide (Piliers de Gouvernance) */}
-      <div className="glass-panel p-1.5 rounded-2xl border border-slate-200 dark:border-white/10 shadow-lg dark:shadow-2xl transition-colors">
+      {/* 2. Navigation Onglets Principaux Fluide (Mobile & Tablette, la Sidebar prend le relais sur Desktop) */}
+      <div className="lg:hidden glass-panel p-1.5 rounded-2xl border border-slate-200 dark:border-white/10 shadow-lg dark:shadow-2xl transition-colors">
         <div className="flex gap-1.5 overflow-x-auto no-scrollbar scroll-smooth">
           {/* Pilier 1 : Modération / Vérification Contenu Sensible */}
           <button
@@ -138,7 +175,7 @@ export default function AdminKycView({ currentUser, onUpdateCurrentUser }) {
             <span>Suivi des Lives</span>
           </button>
 
-          {/* Pilier 3 : Suivi des Revenus par Artiste */}
+          {/* Pilier 3 : Suivi des Revenus par Créateur de Contenu */}
           <button
             onClick={() => setActiveTab('revenues')}
             className={`flex-1 min-w-[130px] sm:min-w-[145px] py-2.5 px-3 rounded-xl flex items-center justify-center gap-2 text-xs font-black whitespace-nowrap transition-all duration-200 flex-shrink-0 ${activeTab === 'revenues'
@@ -147,10 +184,10 @@ export default function AdminKycView({ currentUser, onUpdateCurrentUser }) {
               }`}
           >
             <DollarSign className={`w-4 h-4 ${activeTab === 'revenues' ? 'text-white' : 'text-emerald-500'}`} />
-            <span>Revenus Artistes</span>
+            <span>Revenus Créateurs de Contenu</span>
           </button>
 
-          {/* Pilier 4 : Classement des Artistes */}
+          {/* Pilier 4 : Classement des Créateurs de Contenu */}
           <button
             onClick={() => setActiveTab('ranking')}
             className={`flex-1 min-w-[130px] sm:min-w-[145px] py-2.5 px-3 rounded-xl flex items-center justify-center gap-2 text-xs font-black whitespace-nowrap transition-all duration-200 flex-shrink-0 ${activeTab === 'ranking'
@@ -159,10 +196,10 @@ export default function AdminKycView({ currentUser, onUpdateCurrentUser }) {
               }`}
           >
             <Trophy className={`w-4 h-4 ${activeTab === 'ranking' ? 'text-black' : 'text-yellow-500'}`} />
-            <span>Classement Artistes</span>
+            <span>Classement Créateurs de Contenu</span>
           </button>
 
-          {/* Pilier 5 : Candidatures KYC Artistes */}
+          {/* Pilier 5 : Candidatures KYC Créateurs de Contenu */}
           <button
             onClick={() => setActiveTab('kyc')}
             className={`flex-1 min-w-[130px] sm:min-w-[145px] py-2.5 px-3 rounded-xl flex items-center justify-center gap-2 text-xs font-black whitespace-nowrap transition-all duration-200 flex-shrink-0 ${activeTab === 'kyc'
@@ -172,6 +209,18 @@ export default function AdminKycView({ currentUser, onUpdateCurrentUser }) {
           >
             <UserCheck className={`w-4 h-4 ${activeTab === 'kyc' ? 'text-white' : 'text-purple-400'}`} />
             <span>Candidatures KYC {pendingArtists.length > 0 && `(${pendingArtists.length})`}</span>
+          </button>
+
+          {/* Pilier 5bis : Régulation Services Personnalisés */}
+          <button
+            onClick={() => setActiveTab('services')}
+            className={`flex-1 min-w-[140px] sm:min-w-[155px] py-2.5 px-3 rounded-xl flex items-center justify-center gap-2 text-xs font-black whitespace-nowrap transition-all duration-200 flex-shrink-0 ${activeTab === 'services'
+              ? 'bg-gradient-to-r from-[#FF5500] to-[#F59E0B] text-white shadow-lg shadow-orange-600/30'
+              : 'text-slate-600 dark:text-gray-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/5'
+              }`}
+          >
+            <Briefcase className={`w-4 h-4 ${activeTab === 'services' ? 'text-white' : 'text-amber-400'}`} />
+            <span>Services {unreviewedServicesCount > 0 && `(${unreviewedServicesCount})`}</span>
           </button>
 
           {/* Pilier 6 : Télémétrie Globale Plateforme */}
@@ -197,6 +246,18 @@ export default function AdminKycView({ currentUser, onUpdateCurrentUser }) {
             <User className={`w-4 h-4 ${activeTab === 'profile' ? 'text-white' : 'text-purple-400'}`} />
             <span>Profil Admin</span>
           </button>
+
+          {/* Pilier 8 : Gouvernance Retraits, Comptes & Audit */}
+          <button
+            onClick={() => setActiveTab('governance')}
+            className={`flex-1 min-w-[145px] sm:min-w-[160px] py-2.5 px-3 rounded-xl flex items-center justify-center gap-2 text-xs font-black whitespace-nowrap transition-all duration-200 flex-shrink-0 ${activeTab === 'governance'
+              ? 'bg-gradient-to-r from-indigo-600 to-purple-700 text-white shadow-lg shadow-indigo-600/30'
+              : 'text-slate-600 dark:text-gray-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/5'
+              }`}
+          >
+            <ShieldCheck className={`w-4 h-4 ${activeTab === 'governance' ? 'text-white' : 'text-indigo-400'}`} />
+            <span>Gouvernance &amp; Audit</span>
+          </button>
         </div>
       </div>
 
@@ -212,12 +273,12 @@ export default function AdminKycView({ currentUser, onUpdateCurrentUser }) {
         <AdminLiveMonitoringTab />
       )}
 
-      {/* Onglet 3: Suivi des Revenus par Artiste */}
+      {/* Onglet 3: Suivi des Revenus par Créateur de Contenu */}
       {activeTab === 'revenues' && (
         <AdminArtistRevenuesTab />
       )}
 
-      {/* Onglet 4: Classement des Artistes */}
+      {/* Onglet 4: Classement des Créateurs de Contenu */}
       {activeTab === 'ranking' && (
         <AdminArtistRankingTab />
       )}
@@ -230,6 +291,11 @@ export default function AdminKycView({ currentUser, onUpdateCurrentUser }) {
           onApprove={handleApprove}
           onReject={handleReject}
         />
+      )}
+
+      {/* Onglet 5bis: Supervision & Régulation Services Personnalisés */}
+      {activeTab === 'services' && (
+        <AdminServicesMonitoringTab onUnreviewedChange={setUnreviewedServicesCount} />
       )}
 
       {/* Onglet 6: Statistiques Financières Globales */}
@@ -255,9 +321,9 @@ export default function AdminKycView({ currentUser, onUpdateCurrentUser }) {
               <p className="text-[10px] text-purple-300/80 mt-2">Revenus nets société prélevés</p>
             </div>
 
-            {/* Rémunération Artistes 80% */}
+            {/* Rémunération Créateurs de Contenu 80% */}
             <div className="bg-gradient-to-br from-[#12281E] to-[#0B1A13] border border-emerald-500/40 rounded-3xl p-5 shadow-xl shadow-emerald-950/30">
-              <span className="text-xs font-bold text-emerald-300 uppercase tracking-wider">Part Artistes (80%)</span>
+              <span className="text-xs font-bold text-emerald-300 uppercase tracking-wider">Part Créateurs de Contenu (80%)</span>
               <p className="text-2xl font-black text-emerald-200 mt-1.5">
                 {stats.artist_net_share_cfa.toLocaleString('fr-FR')} <span className="text-xs font-bold text-emerald-400">F CFA</span>
               </p>
@@ -281,7 +347,7 @@ export default function AdminKycView({ currentUser, onUpdateCurrentUser }) {
               <p className="text-2xl font-black text-slate-900 dark:text-white mt-1">{stats.total_users}</p>
             </div>
             <div className="bg-white/80 dark:bg-[#12121A] border border-orange-500/20 rounded-2xl p-4 text-center">
-              <span className="text-[11px] text-orange-500 font-bold uppercase tracking-wider">Artistes Créateurs</span>
+              <span className="text-[11px] text-orange-500 font-bold uppercase tracking-wider">Créateurs de Contenu</span>
               <p className="text-2xl font-black text-[#FF9E00] mt-1">{stats.total_artists}</p>
             </div>
             <div className="bg-white/80 dark:bg-[#12121A] border border-cyan-500/20 rounded-2xl p-4 text-center">
@@ -324,6 +390,11 @@ export default function AdminKycView({ currentUser, onUpdateCurrentUser }) {
           onUpdateCurrentUser={onUpdateCurrentUser}
         />
       )}
-    </div>
+
+      {/* Onglet 8: Gouvernance Retraits >= 50k, Comptes & Journal d'Audit */}
+      {activeTab === 'governance' && (
+        <AdminGovernanceTab />
+      )}
+    </SidebarLayout>
   );
 }
